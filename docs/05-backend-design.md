@@ -1,0 +1,186 @@
+# 05 Backend Design
+
+## 1. Purpose
+
+This document defines the backend modules, real-time events, example payloads, and core data structures. The first playable prototype is implemented in `../backend` using Node.js, TypeScript, Express, and Socket.IO. It keeps live rooms in process memory, so the server is for local development and rooms are lost when it restarts. Durable game records and recovery remain to be finalized.
+
+## 2. Proposed technology stack
+
+| Technology | Purpose |
+|---|---|
+| Node.js | Backend runtime |
+| TypeScript | Implementation language |
+| Express | HTTP routes and middleware |
+| Socket.IO | Real-time connections and events |
+| Supabase Auth | Email/password accounts, email confirmation, and access tokens |
+| Supabase Postgres | Player profiles and planned durable room/match records |
+| Redis | Optional shared room state, caching, or multi-instance coordination |
+
+## 3. Module boundaries
+
+```text
+backend/
+  src/
+    config/
+    controllers/
+    middleware/
+    models/
+    routes/
+    sockets/
+    services/
+    game/
+      spaTypes.ts
+      spaRules.ts
+      spaMachine.ts
+      spaScoring.ts
+    rooms/
+    matchmaking/
+    timers/
+    server.ts
+  tests/
+  package.json
+  tsconfig.json
+```
+
+The rules engine should remain independent of Express, Socket.IO, persistence, and frontend frameworks.
+
+## 4. Authentication and player profiles
+
+The Flutter client uses `supabase_flutter` for email/password signup and login. Supabase Auth owns credential verification, email confirmation, and the signed-in session. The app never writes passwords to the profile table. A signup includes the player's display name as user metadata; the SQL migration creates the corresponding `public.profiles` row through a database trigger. On Android, the refresh session is persisted with encrypted platform storage.
+
+The profile migration is `../supabase/migrations/202612120001_profiles.sql`. It enables row-level security and allows an authenticated player to read or update only the profile whose `id` matches `auth.uid()`.
+
+The mobile app contains only the project URL and publishable key. A publishable key identifies the project; it does not grant unrestricted database access. Do not place a Supabase secret/service-role key in the app. The current Socket.IO gateway validates the access token with Supabase Auth's `getUser` endpoint and derives the player ID from that verified user record. Never trust a client-supplied player ID.
+
+Email confirmation links return to Android through `com.ghanaian.spa.app://login-callback/`. Add that exact URI to Supabase Auth's redirect URL allowlist. Keep email confirmation enabled and configure a production SMTP provider before public release.
+
+## 5. Proposed real-time events
+
+| Event | Direction | Purpose |
+|---|---|---|
+| `create_room` | Client to server | Request creation of a private room. |
+| `join_room` | Client to server | Join a room or request reconnection to a seat. |
+| `choose_seat` | Client to server | Move to an open seat while the room is waiting. |
+| `set_scoring_mode` | Client to server | Let the host choose Individual or Team 2v2 in a four-player lobby. |
+| `start_room` | Client to server | Let the host start a full four-player table after seat selection. |
+| `quick_match_ai` | Client to server | Start an AI match with a selected total of 2, 3, or 4 players. |
+| `cut_deck`, `reassemble_deck`, `play_card`, `start_next_round` | Client to server | Submit validated game actions. |
+| `room_state` | Server to client | Deliver updated player-specific state, including public scores and trick history. |
+| `disconnect` | Connection lifecycle | Mark a player connection as disconnected and start recovery handling. |
+
+Client actions use Socket.IO acknowledgements and accepted changes emit `room_state`. The Android client implementation is in `../android_app/lib/services/game_server_service.dart`. Room state is personalized before sending: only a player's own hand includes card identities. Played cards, scoring mode, scores, seats, board turns, and completed trick history are public. Four-player rooms can use individual scores or opposite-seat partner teams. Team 2v2 creates two simultaneous 1v1 boards (seats 0 vs 1 and seats 2 vs 3) dealt from the same shuffled deck. Each board has independent turn and trick-resolution timers; a board that finishes early waits while its players can spectate the other board. Team points are committed only after both boards finish. A player's hand is never included in another player's room view. Every completed trick enters a board-local `TRICK_RESOLVING` state for 2.25 seconds before that board advances.
+
+Additional events may be needed for matchmaking, readiness, errors, and match completion. The protocol should define payload schemas, error codes, authentication behavior, and version compatibility.
+
+## 6. Example action
+
+```json
+{
+  "roomId": "K7M2P",
+  "action": {
+    "type": "PLAY_CARD",
+    "cardId": "6_HEARTS",
+    "boardId": "BOARD_1"
+  }
+}
+```
+
+The server must derive the player identity from the authenticated connection rather than trusting a player ID supplied by the client. It should validate room membership, phase, turn ownership, card ownership, and follow-suit rules before applying the action.
+
+## 7. Example data structures
+
+```typescript
+export type Suit = "SPADES" | "HEARTS" | "DIAMONDS" | "CLUBS";
+export type Rank = 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+
+export interface Card {
+  id: string;
+  suit: Suit;
+  rank: Rank;
+}
+
+export interface PlayerState {
+  id: string;
+  name: string;
+  seatIndex: number;
+  hand: Card[];
+  score: number;
+  wonTricks: WonTrick[];
+  socketId: string | null;
+  connected: boolean;
+}
+
+export interface PlayedCard {
+  playerId: string;
+  card: Card;
+}
+
+export interface WonTrick {
+  trickNumber: number;
+  winningCard: Card;
+}
+
+export interface SubBoardState {
+  boardId: 'BOARD_1' | 'BOARD_2';
+  playerIds: [string, string];
+  phase: 'TRICK_PLAY' | 'TRICK_RESOLVING' | 'WAITING_FOR_OTHER_BOARD';
+  currentTurnPlayerId: string;
+  trickNumber: number;
+  ledSuit: Suit | null;
+  currentTrick: PlayedCard[];
+  roundTricks: TrickRecord[];
+  roundResult: {
+    winnerPlayerId: string;
+    winnerTeamId: 0 | 1;
+    points: number;
+    reason: string;
+  } | null;
+}
+
+interface DualBoardRound {
+  boards: { BOARD_1: SubBoardState; BOARD_2: SubBoardState };
+  teamScores: [number, number];
+}
+```
+
+In Team 2v2, `PLAY_CARD` also carries `boardId`. The server confirms that the authenticated player is seated on that board and owns the active turn. Each board stores its own turn deadline and stale-timer tokens in addition to the public state shown above.
+
+Reconnect credentials must be held separately from public player data and excluded from all player-facing state payloads.
+
+## 8. Room data
+
+```typescript
+type MaxPlayers = 2 | 3 | 4;
+
+interface RoomRules {
+  maxPlayers: MaxPlayers;
+  targetScore: number;
+  scoringMode: 'INDIVIDUAL' | 'TEAM_2V2';
+  excludeAceOfSpades: boolean;
+  allowInvalidHandRedeal: boolean;
+}
+
+interface Room {
+  roomId: string;
+  phase: GamePhase;
+  rules: RoomRules;
+  players: PlayerState[];
+  dealerIndex: number;
+  currentTurnIndex: number;
+  trickNumber: number;
+  ledSuit: Suit | null;
+  currentTrick: PlayedCard[];
+  lastRoundSummary: RoundSummary | null;
+  matchWinnerId: string | null;
+}
+```
+
+These interfaces are illustrative and should be aligned with the finalized state machine, privacy model, and database schema.
+
+## 9. Persistence and idempotency
+
+An in-memory `Map` may be used for early prototyping only. Production design should persist enough information to recover active matches after a process restart. Actions should carry an idempotency identifier or otherwise be guarded against duplicate processing after retries. Database selection, transaction boundaries, retention, and backup policies remain open.
+
+## 10. Error handling
+
+Errors should use stable machine-readable codes and concise player-safe messages. Invalid requests must not mutate game state. Internal details, secrets, reconnect credentials, and opponents' hidden card data must not appear in client errors or logs.

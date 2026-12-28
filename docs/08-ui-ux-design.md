@@ -1,0 +1,91 @@
+# 08 UI/UX Design
+
+## 1. Purpose
+
+This document defines the proposed user experience across Android and iPhone. The screen layouts are not yet visual designs; this is a functional baseline for interaction design and implementation.
+
+## 2. Platform experiences
+
+| Platform | Proposed implementation | Key considerations |
+|---|---|---|
+| Android | Flutter application | Mobile touch targets, connection feedback, Android lifecycle, secure local credential storage. |
+| iPhone | Responsive React or Next.js web application in Safari | Safe areas, viewport behavior, touch interactions, browser lifecycle, persistent reconnect information. |
+
+The iPhone experience is currently a web application. Native iOS app development is not part of the proposed scope.
+
+## 2.1 Visual direction
+
+Use a polished, tactile card-table style: deep forest green, warm cream surfaces, restrained gold accents, crisp card faces, and a clear visual hierarchy. The home screen should lead with a strong invitation to play; secondary room actions should stay easy to scan. Gameplay should prioritize readable cards, player seats, scores, and turn status over decorative effects.
+
+This direction takes broad inspiration from Dribbble card-game concepts that emphasize legible play, mobile-friendly interactions, and elegant card visuals. It is an original Spa design and does not reproduce a specific Dribbble shot: [Card Game UI/UX by Majidur Rahman](https://dribbble.com/shots/26184620-Card-Game-UI-UX-Intuitive-Gameplay-Engaging-Interactions), [Card Game App Concept by Kothiya Monika](https://dribbble.com/shots/26416169-Card-Game-App-Concept).
+
+The brand mark uses a small fan of playing cards. The supplied card photographs appear in the welcome, account-entry, and onboarding panels; crops keep the cards prominent while leaving controls and copy on separate surfaces.
+
+The welcome screen follows the supplied video’s composition: a soft lilac-to-peach background, centered focal artwork, short greeting and supporting line, then one dark pill-shaped Continue button. The user’s fan of playing cards replaces the video’s glowing orb.
+
+## 3. Core user journeys
+
+### 3.1 First launch and account entry
+
+1. A new player sees a welcome screen and starts onboarding.
+2. The player moves through three short slides about the game, private rooms, and cross-platform play. Completion is remembered on the device.
+3. The player chooses Log in, Create an account, or Continue as guest.
+4. Login and sign-up forms validate input locally. They must not imply authentication until an identity service is connected.
+5. Guest mode opens the app preview.
+
+### 3.2 Private game
+
+1. Player opens the game.
+2. Player creates a room and selects the player count and available rule options.
+3. The server returns a room code and invitation link.
+4. Friends join and appear in the lobby.
+5. When the room is ready, the server starts the match.
+
+### 3.3 Join by invitation
+
+1. Player enters a room code or opens an invitation link.
+2. The client requests to join the room.
+3. The server confirms eligibility and room capacity.
+4. The client shows the lobby or current match state.
+
+### 3.4 Public match
+
+1. Player selects Quick Match and a player count.
+2. The client displays queue status and a cancel option.
+3. The server creates a match when enough players are available.
+4. The clients show assigned seats and the game state.
+
+The queue waiting and cancellation behavior requires product definition.
+
+## 4. Gameplay information hierarchy
+
+During a match, the interface should make these items easy to identify:
+
+- Current phase and trick number.
+- Active player and turn status.
+- Cards in the local player's hand.
+- Cards already played in the current trick.
+- Opponents' names, seat order, and remaining card counts.
+- The dealing animation and trick play use the same felt table and seat positions: the viewing player sits South, with other players placed North, East, and West as the player count allows. Cards fly from the center deck to those seats, and only the local hand is face-up.
+- Current scores and target score.
+- Connection or reconnection status.
+- Server feedback when an action is rejected.
+
+The client must not display opponents' hidden cards. The server's player-specific state is authoritative.
+
+## 5. Interaction and feedback
+
+- Make legal card selection clear and touch-friendly.
+- Prevent accidental duplicate taps where practical, while relying on server-side idempotency for correctness.
+- Clearly indicate when an action is pending, accepted, or rejected.
+- Show a useful connection state and reconnect progress.
+- Keep completed tricks visible briefly before clearing or advancing; approximately 1.2 seconds has been proposed.
+- Avoid client-only outcomes that may disagree with the server.
+
+## 6. Accessibility and responsiveness
+
+Use readable text, sufficient color contrast, scalable layouts, and touch targets appropriate to phone screens. Do not communicate turn ownership or card legality through color alone. The layout should remain usable in portrait mode and account for iPhone safe-area insets and Safari viewport changes.
+
+## 7. UI decisions still required
+
+Visual identity, card artwork, typography, animations, sound and haptics, localization, error copy, and exact lobby/game screen layouts require design approval. The rules that affect UI presentation are tracked in [11 Decisions](11-decisions.md).

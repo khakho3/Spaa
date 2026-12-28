@@ -1,0 +1,23 @@
+# Local credentials and machine-specific configuration
+.env
+.env.*
+!.env.example
+**/supabase.local.json
+**/local.properties
+**/key.properties
+
+# Dependencies and generated build output
+**/node_modules/
+**/.dart_tool/
+**/build/
+**/dist/
+**/.next/
+**/out/
+**/.netlify/
+**/coverage/
+*.tsbuildinfo
+*.log
+
+# Local deployment archives
+*.zip
+

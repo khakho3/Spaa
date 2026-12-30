@@ -8,11 +8,17 @@ import {
   finishDeckCut,
   finishDeckReassembly,
   finishShuffle,
+  humansPlaying,
+  isBotSeat,
   nextRound,
   playCard,
   prepareDeckCut,
+  rematchVoters,
   resolveTrick,
   resolveBoardTrick,
+  resumeTable,
+  someoneIsHere,
+  startRematch,
   timeoutTurn,
   timeoutBoardTurn,
 } from '../game/rules.js';
@@ -29,6 +35,27 @@ import type {
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/** A table one player has just given up, and whether that closed it for good. */
+export interface DepartedTable {
+  room: Room;
+  closed: boolean;
+}
+
+function newPlayer(
+  seat: Pick<Player, 'id' | 'name' | 'seatIndex' | 'socketId'> & { publicName?: string | null },
+  scoringMode: ScoringMode,
+): Player {
+  return {
+    ...seat,
+    publicName: seat.publicName ?? null,
+    connected: true,
+    status: 'PLAYING',
+    hand: [],
+    score: 0,
+    teamId: scoringMode === 'TEAM_2V2' ? seat.seatIndex % 2 : null,
+  };
+}
+
 function makeCode(): string {
   return Array.from({ length: 5 }, () => ROOM_ALPHABET[randomInt(ROOM_ALPHABET.length)]).join('');
 }
@@ -36,9 +63,15 @@ function makeCode(): string {
 export class RoomStore {
   private readonly rooms = new Map<string, Room>();
 
+  /** False once a table has been closed, even if an old timer still refers to it. */
+  isOpen(room: Room): boolean {
+    return this.rooms.get(room.code) === room;
+  }
+
   createRoom(input: {
     playerId: string;
     playerName: string;
+    publicName?: string | null;
     socketId: string;
     targetScore: number;
     maxPlayers?: MaxPlayers;
@@ -73,16 +106,16 @@ export class RoomStore {
     let code = makeCode();
     while (this.rooms.has(code)) code = makeCode();
 
-    const host: Player = {
-      id: input.playerId,
-      name: input.playerName,
-      seatIndex: 0,
-      connected: true,
-      socketId: input.socketId,
-      hand: [],
-      score: 0,
-      teamId: scoringMode === 'TEAM_2V2' ? 0 : null,
-    };
+    const host = newPlayer(
+      {
+        id: input.playerId,
+        name: input.playerName,
+        publicName: input.publicName,
+        seatIndex: 0,
+        socketId: input.socketId,
+      },
+      scoringMode,
+    );
     const room: Room = {
       code,
       hostId: input.playerId,
@@ -133,6 +166,14 @@ export class RoomStore {
       pendingTrickWinnerId: null,
       resolutionToken: 0,
       redealCount: 0,
+      actionEndsAt: null,
+      matchNumber: 1,
+      matchStartedAt: null,
+      tallies: {},
+      matchReport: null,
+      matchRecorded: false,
+      rematchVotes: [],
+      emptySince: null,
     };
     this.rooms.set(code, room);
     return room;
@@ -141,6 +182,7 @@ export class RoomStore {
   createAiRoom(input: {
     playerId: string;
     playerName: string;
+    publicName?: string | null;
     socketId: string;
     targetScore: number;
     playerCount?: MaxPlayers;
@@ -151,6 +193,7 @@ export class RoomStore {
     const room = this.createRoom({
       playerId: input.playerId,
       playerName: input.playerName,
+      publicName: input.publicName,
       socketId: input.socketId,
       targetScore: input.targetScore,
       maxPlayers: input.playerCount,
@@ -160,17 +203,17 @@ export class RoomStore {
     });
     room.gameMode = 'AI';
     for (let seat = 1; seat < room.maxPlayers; seat += 1) {
-      room.players.push({
-        id: `ai:${room.code}:${seat}`,
-        name: seat === 1 ? 'Spa AI' : `Spa AI ${seat}`,
-        seatIndex: seat,
-        connected: true,
-        socketId: null,
-        hand: [],
-        score: 0,
-        teamId: room.scoringMode === 'TEAM_2V2' ? seat % 2 : null,
-      });
+      room.players.push(newPlayer(
+        {
+          id: `ai:${room.code}:${seat}`,
+          name: seat === 1 ? 'Spa AI' : `Spa AI ${seat}`,
+          seatIndex: seat,
+          socketId: null,
+        },
+        room.scoringMode,
+      ));
     }
+    room.matchStartedAt = Date.now();
     prepareDeckCut(room, input.playerId, room.players[1]!.id);
     return room;
   }
@@ -179,10 +222,11 @@ export class RoomStore {
     roomCode: string;
     playerId: string;
     playerName: string;
+    publicName?: string | null;
     socketId: string;
   }): Room {
     const room = this.getRoom(input.roomCode);
-    let player = room.players.find((candidate) => candidate.id === input.playerId);
+    const player = room.players.find((candidate) => candidate.id === input.playerId);
 
     if (!player) {
       if (room.phase !== 'WAITING_FOR_PLAYERS') {
@@ -194,24 +238,29 @@ export class RoomStore {
       const occupiedSeats = new Set(room.players.map((candidate) => candidate.seatIndex));
       let seatIndex = 0;
       while (occupiedSeats.has(seatIndex)) seatIndex += 1;
-      player = {
-        id: input.playerId,
-        name: input.playerName,
-        seatIndex,
-        connected: true,
-        socketId: input.socketId,
-        hand: [],
-        score: 0,
-        teamId: room.scoringMode === 'TEAM_2V2' ? seatIndex % 2 : null,
-      };
-      room.players.push(player);
+      room.players.push(newPlayer(
+        {
+          id: input.playerId,
+          name: input.playerName,
+          publicName: input.publicName,
+          seatIndex,
+          socketId: input.socketId,
+        },
+        room.scoringMode,
+      ));
       room.players.sort((a, b) => a.seatIndex - b.seatIndex);
     } else {
+      // Coming back always returns the seat, even if the AI has been covering it.
+      const tableWasPaused = !someoneIsHere(room);
       player.name = input.playerName;
+      player.publicName = input.publicName ?? player.publicName;
       player.socketId = input.socketId;
       player.connected = true;
+      player.status = 'PLAYING';
+      if (tableWasPaused) resumeTable(room);
     }
 
+    room.emptySince = null;
     return room;
   }
 
@@ -253,32 +302,86 @@ export class RoomStore {
     return room;
   }
 
+  /**
+   * Gives up a seat. In the lobby the seat opens again. Once a match has started
+   * the AI takes over so the others can finish, and the player may still return.
+   */
   leaveRoom(input: {
     roomCode: string;
     playerId: string;
     socketId: string;
-  }): Room {
+  }): DepartedTable {
     const room = this.getRoom(input.roomCode);
-    if (room.hostId === input.playerId) {
+    if (room.phase === 'WAITING_FOR_PLAYERS' && room.hostId === input.playerId) {
       throw new GameError(
         'HOST_MUST_CLOSE_ROOM',
         'The host must close the table for everyone.',
       );
     }
-    if (room.phase !== 'WAITING_FOR_PLAYERS') {
-      throw new GameError(
-        'ROOM_ALREADY_STARTED',
-        'A started match cannot be left from the lobby.',
-      );
-    }
-    const playerIndex = room.players.findIndex(
-      (player) => player.id === input.playerId && player.socketId === input.socketId,
+    const player = room.players.find(
+      (candidate) => candidate.id === input.playerId && candidate.socketId === input.socketId,
     );
-    if (playerIndex < 0) {
+    if (!player) {
       throw new GameError('NOT_IN_ROOM', 'You are not seated in this table.');
     }
-    room.players.splice(playerIndex, 1);
+    return this.giveUpSeat(room, player);
+  }
+
+  /** One person, one table: taking a new seat gives up any seat held elsewhere. */
+  releaseOtherTables(playerId: string, keepRoomCode: string): DepartedTable[] {
+    const departed: DepartedTable[] = [];
+    for (const room of [...this.rooms.values()]) {
+      const player = room.players.find((candidate) => candidate.id === playerId);
+      if (room.code === keepRoomCode || !player || player.status !== 'PLAYING') continue;
+      departed.push(this.giveUpSeat(room, player));
+    }
+    return departed;
+  }
+
+  private giveUpSeat(room: Room, player: Player): DepartedTable {
+    if (room.phase === 'WAITING_FOR_PLAYERS') {
+      const closed = player.id === room.hostId;
+      if (closed) this.rooms.delete(room.code);
+      else room.players.splice(room.players.indexOf(player), 1);
+      return { room, closed };
+    }
+    player.status = room.phase === 'MATCH_OVER' ? 'SITTING_OUT' : 'LEFT';
+    player.connected = false;
+    player.socketId = null;
+    this.notePlayerGone(room);
+    const closed = humansPlaying(room).length === 0;
+    if (closed) this.rooms.delete(room.code);
+    return { room, closed };
+  }
+
+  /** Records a request to play again; the match starts once everyone here agrees. */
+  voteRematch(roomCode: string, playerId: string): Room {
+    const room = this.getRoom(roomCode);
+    this.requireMember(room, playerId);
+    if (room.phase !== 'MATCH_OVER') {
+      throw new GameError('MATCH_NOT_OVER', 'The current match is still in progress.');
+    }
+    if (isBotSeat(room, playerId)) {
+      throw new GameError('NOT_IN_ROOM', 'You have left this table.');
+    }
+    if (!room.rematchVotes.includes(playerId)) room.rematchVotes.push(playerId);
+    if (rematchVoters(room).every((id) => room.rematchVotes.includes(id))) startRematch(room);
     return room;
+  }
+
+  /** Deletes tables that nobody has been connected to for a while. */
+  sweepAbandoned(maxEmptyMs: number): Room[] {
+    const abandoned = [...this.rooms.values()].filter(
+      (room) => room.emptySince !== null && Date.now() - room.emptySince >= maxEmptyMs,
+    );
+    for (const room of abandoned) this.rooms.delete(room.code);
+    return abandoned;
+  }
+
+  private notePlayerGone(room: Room): void {
+    // The remaining players choose again, now that the table has changed.
+    room.rematchVotes = [];
+    if (!someoneIsHere(room)) room.emptySince ??= Date.now();
   }
 
   startRoom(roomCode: string, playerId: string): Room {
@@ -312,6 +415,7 @@ export class RoomStore {
     for (const player of room.players) {
       player.teamId = room.scoringMode === 'TEAM_2V2' ? player.seatIndex % 2 : null;
     }
+    room.matchStartedAt = Date.now();
     prepareDeckCut(room, room.roundStarterId, cutter.id);
     return room;
   }
@@ -447,13 +551,17 @@ export class RoomStore {
       if (!player) continue;
       player.connected = false;
       player.socketId = null;
+      this.notePlayerGone(room);
       changed.push(room);
     }
     return changed;
   }
 
   private getRoom(roomCode: string): Room {
-    const normalized = roomCode.trim().toUpperCase();
+    const normalized = typeof roomCode === 'string' ? roomCode.trim().toUpperCase() : '';
+    if (normalized.length !== 5) {
+      throw new GameError('INVALID_ROOM_CODE', 'Enter a valid five-character room code.');
+    }
     const room = this.rooms.get(normalized);
     if (!room) throw new GameError('ROOM_NOT_FOUND', 'No room matches that code.');
     return room;

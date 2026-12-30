@@ -92,13 +92,23 @@ Four-player Individual mode keeps a separate score for each player. Four-player 
 
 ### Simultaneous dual-board 2v2
 
-Team A is seats 0 and 2; Team B is seats 1 and 3. Board 1 pairs seats 0 and 1, and Board 2 pairs seats 2 and 3. Both boards play at once from the single shared deck, with independent turns, 12-second turn timers, trick histories, and 1.8-second trick reveals. Each board follows the regular 1v1 rules and scores its Trick 5 result (plus any board-local chain bonus) for the winning player's team.
+Team A is seats 0 and 2; Team B is seats 1 and 3. Board 1 pairs seats 0 and 1, and Board 2 pairs seats 2 and 3. Both boards play at once from the single shared deck, with independent turns, turn timers, trick histories, and 2.25-second trick reveals. Each board follows the regular 1v1 rules and scores its Trick 5 result (plus any board-local chain bonus) for the winning player's team.
 
 If a board finishes first, its players wait and can watch the still-active board. Unplayed hands remain private. Once both boards finish Trick 5, both board awards are added to the shared team scores together. If one team reaches the target, it wins; if both reach it in the same round, the higher total wins, with an exact tie leading to a sudden-death round. The round summary shows both table results and the combined points. The next round begins only after the shared round result is ready.
 
 ## Next round and match end
 
 The player selected as the round winner deals the next round. The next player clockwise cuts. In Team 2v2, team scores update only after both boards finish; a team wins when the target rule is resolved at that barrier. In a team game, the whole team wins together.
+
+## Time limits and empty seats
+
+These limits are proposed, not confirmed; see P-001 to P-004 in [11 Decisions](11-decisions.md). They never change what a legal play is worth.
+
+- The host picks a 12-second or 15-second turn timer, or none. When it runs out, the server plays the player's lowest legal card.
+- With no turn timer, only a disconnected player's turn is limited: it is played after 20 seconds.
+- At a private table, a cut or a reassembly is done for the player after 20 seconds, and the next round is dealt 30 seconds after the last one ended.
+- A table with nobody connected waits. The first person back gets a full countdown.
+- A player who leaves a match in progress counts as having lost it. The AI plays the seat, and the player can take it back with the room code while the match lasts.
 
 ## Table transparency
 

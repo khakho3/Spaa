@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../effects/card_art.dart';
 import 'spa_setup_widgets.dart';
 
 const _previewGold = Color(0xFFFFC21C);
@@ -339,7 +340,7 @@ class _PreviewInfoChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(5 * scale),
       border: Border.all(color: const Color(0xFF1C5945)),
     ),
-    child: Text(
+    child: SuitText(
       label,
       style: TextStyle(
         color: const Color(0xFFC3D4C5),

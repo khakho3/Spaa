@@ -11,12 +11,21 @@ export interface Card {
   rank: Rank;
 }
 
+/**
+ * PLAYING: the person holds this seat. LEFT: they walked out mid-match, so the AI
+ * finishes for them. SITTING_OUT: they never agreed to the current rematch.
+ */
+export type SeatStatus = 'PLAYING' | 'LEFT' | 'SITTING_OUT';
+
 export interface Player {
   id: string;
   name: string;
+  /** Safe to show strangers on the leaderboard; null when only an email is known. */
+  publicName: string | null;
   seatIndex: number;
   connected: boolean;
   socketId: string | null;
+  status: SeatStatus;
   hand: Card[];
   score: number;
   teamId: number | null;
@@ -64,6 +73,32 @@ export interface SubBoardState {
   turnToken: number;
   resolutionToken: number;
   pendingTrickWinnerId: string | null;
+}
+
+/** What one player has achieved so far in the current match. */
+export interface MatchTally {
+  roundsWon: number;
+  points: number;
+  dry6: number;
+  dry7: number;
+  chains: number;
+  doubleSixes: number;
+  bestRound: number;
+}
+
+export interface MatchReportPlayer extends MatchTally {
+  playerId: string;
+  name: string;
+  teamId: number | null;
+  score: number;
+  won: boolean;
+}
+
+export interface MatchReport {
+  matchNumber: number;
+  rounds: number;
+  durationSeconds: number;
+  players: MatchReportPlayer[];
 }
 
 export interface DealBatch {
@@ -139,6 +174,17 @@ export interface Room {
   pendingTrickWinnerId: string | null;
   resolutionToken: number;
   redealCount: number;
+  /** When the table acts for a player who is holding up the cut, stack, or next deal. */
+  actionEndsAt: number | null;
+  matchNumber: number;
+  matchStartedAt: number | null;
+  tallies: Record<string, MatchTally>;
+  matchReport: MatchReport | null;
+  /** True once the finished match has been added to the players' records. */
+  matchRecorded: boolean;
+  rematchVotes: string[];
+  /** When the last connected person dropped off; null while someone is here. */
+  emptySince: number | null;
 }
 
 export interface PlayerView {
@@ -150,9 +196,13 @@ export interface PlayerView {
   teamId: number | null;
   cardCount: number;
   hand: Card[] | null;
+  /** True while the AI is playing this person's seat. */
+  autopilot: boolean;
 }
 
 export interface RoomView {
+  /** The server's clock, so a phone with the wrong time still counts down correctly. */
+  serverTime: number;
   roomCode: string;
   hostId: string;
   targetScore: number;
@@ -194,6 +244,11 @@ export interface RoomView {
   suddenDeath: boolean;
   roundWinnerId: string | null;
   redealCount: number;
+  actionEndsAt: number | null;
+  matchNumber: number;
+  matchReport: MatchReport | null;
+  /** Present once the match is over: who wants another, and who must agree. */
+  rematch: { votes: string[]; needed: string[] } | null;
 }
 
 export interface RoomPreviewPlayer {

@@ -13,6 +13,17 @@ abstract final class SpaColors {
   static const line = Color(0xFF34363E);
 }
 
+/// The green and gold of the lobby, the table screens, and the match.
+abstract final class TableColors {
+  static const green = Color(0xFF063D31);
+  static const gold = Color(0xFFFFC21C);
+  static const muted = Color(0xFFA9C9BC);
+  static const panel = Color(0xFF073426);
+  static const input = Color(0xFF05271F);
+  static const line = Color(0xFF1E624A);
+  static const danger = Color(0xFFB8353B);
+}
+
 abstract final class SpaTheme {
   static ThemeData get dark {
     final scheme =
@@ -88,6 +99,14 @@ abstract final class SpaTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: TableColors.gold,
+          selectedForegroundColor: TableColors.input,
+          foregroundColor: SpaColors.ink,
+          side: const BorderSide(color: TableColors.line),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

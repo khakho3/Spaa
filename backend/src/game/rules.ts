@@ -1,19 +1,28 @@
 import { randomInt } from 'node:crypto';
 
+import { chooseCard } from './ai.js';
 import {
-  RANKS,
-  SUITS,
-  type BoardId,
-  type Card,
-  type DealBatch,
-  type PlayedCard,
-  type Rank,
-  type Room,
-  type SubBoardState,
-  type Suit,
+  createDeck,
+  legalCards,
+  lowestCard,
+  needsRedeal,
+  trickFiveAward,
+  winningPlay,
+  type TrickFiveAward,
+} from './cards.js';
+import { timings } from './timing.js';
+import type {
+  BoardId,
+  Card,
+  DealBatch,
+  MatchReport,
+  MatchTally,
+  Player,
+  Rank,
+  Room,
+  RoomView,
+  SubBoardState,
 } from './types.js';
-
-export const CARD_FLIGHT_DURATION_MS = 2_000;
 
 export class GameError extends Error {
   constructor(
@@ -24,30 +33,8 @@ export class GameError extends Error {
   }
 }
 
-export function createDeck(includeAceOfSpades = false): Card[] {
-  const cards: Card[] = [];
-  for (const suit of SUITS) {
-    for (const rank of RANKS) {
-      if (suit === 'SPADES' && rank === 14 && !includeAceOfSpades) continue;
-      cards.push({ id: `${rank}_${suit}`, suit, rank });
-    }
-  }
-
-  for (let index = cards.length - 1; index > 0; index -= 1) {
-    const swapIndex = randomInt(index + 1);
-    [cards[index], cards[swapIndex]] = [cards[swapIndex]!, cards[index]!];
-  }
-  return cards;
-}
-
 function compareCards(a: Card, b: Card): number {
   return a.rank - b.rank;
-}
-
-export function scoreForWinningCard(rank: Rank): number {
-  if (rank === 6) return 3;
-  if (rank === 7) return 2;
-  return 1;
 }
 
 function teamForPlayer(room: Room, playerId: string): number | null {
@@ -56,15 +43,33 @@ function teamForPlayer(room: Room, playerId: string): number | null {
   return player?.teamId ?? null;
 }
 
-function sameScoringSide(room: Room, firstPlayerId: string, secondPlayerId: string): boolean {
-  if (room.scoringMode !== 'TEAM_2V2') return firstPlayerId === secondPlayerId;
-  return teamForPlayer(room, firstPlayerId) === teamForPlayer(room, secondPlayerId);
+export function isAiPlayer(room: Room, playerId: string): boolean {
+  return playerId.startsWith(`ai:${room.code}`);
 }
 
-function chainComboName(trickFourRank: Rank, trickFiveRank: Rank): string {
-  const rankName = (rank: Rank) => rank === 6 ? '6' : '7';
-  if (trickFourRank === trickFiveRank) return `Double ${rankName(trickFourRank)}`;
-  return `${rankName(trickFourRank)}-to-${rankName(trickFiveRank)}`;
+/** True when the AI makes this seat's moves: an AI player, or a person who is not playing. */
+export function isBotSeat(room: Room, playerId: string | null): boolean {
+  if (playerId === null) return false;
+  if (isAiPlayer(room, playerId)) return true;
+  return room.players.find((player) => player.id === playerId)?.status !== 'PLAYING';
+}
+
+/** People still taking part, whether or not they are connected right now. */
+export function humansPlaying(room: Room): Player[] {
+  return room.players.filter((player) => !isBotSeat(room, player.id));
+}
+
+export function someoneIsHere(room: Room): boolean {
+  return humansPlaying(room).some((player) => player.connected);
+}
+
+function turnDeadline(room: Room): number | null {
+  return room.turnTimerSeconds === 0 ? null : Date.now() + room.turnTimerSeconds * 1_000;
+}
+
+/** Only private tables hurry a deck action: at a solo table nobody else is waiting. */
+function actionDeadline(room: Room, limitMs: number): number | null {
+  return room.gameMode === 'AI' ? null : Date.now() + limitMs;
 }
 
 export function prepareDeckCut(
@@ -84,7 +89,8 @@ export function prepareDeckCut(
   room.cutCount = null;
   room.phase = 'SHUFFLING';
   room.shuffleToken += 1;
-  room.shuffleEndsAt = Date.now() + 10_000;
+  room.shuffleEndsAt = Date.now() + timings.shuffle;
+  room.actionEndsAt = null;
   room.cutEndsAt = null;
   room.reassemblyEndsAt = null;
   room.dealToken += 1;
@@ -109,6 +115,7 @@ export function finishShuffle(room: Room, token: number): void {
   if (room.phase !== 'SHUFFLING' || room.shuffleToken !== token) return;
   room.shuffleEndsAt = null;
   room.phase = 'CUT_DECK';
+  room.actionEndsAt = actionDeadline(room, timings.deckActionLimit);
 }
 
 export function completeDeckCut(
@@ -130,7 +137,8 @@ export function completeDeckCut(
   room.cutCount = cutCount;
   room.phase = 'CUTTING_DECK';
   room.cutToken += 1;
-  room.cutEndsAt = Date.now() + 850;
+  room.cutEndsAt = Date.now() + timings.deckCut;
+  room.actionEndsAt = null;
   room.turnPlayerId = null;
   room.leadPlayerId = null;
 }
@@ -145,6 +153,7 @@ export function finishDeckCut(room: Room, token: number): void {
     return;
   }
   room.phase = 'REASSEMBLE_DECK';
+  room.actionEndsAt = actionDeadline(room, timings.deckActionLimit);
 }
 
 export function completeDeckReassembly(room: Room, shufflerId: string): void {
@@ -164,7 +173,8 @@ export function completeDeckReassembly(room: Room, shufflerId: string): void {
   room.deck = finalDeck;
   room.phase = 'REASSEMBLING_DECK';
   room.reassemblyToken += 1;
-  room.reassemblyEndsAt = Date.now() + 900;
+  room.reassemblyEndsAt = Date.now() + timings.deckReassembly;
+  room.actionEndsAt = null;
 }
 
 export function finishDeckReassembly(room: Room, token: number): void {
@@ -185,131 +195,76 @@ export function chooseAiCut(room: Room, cutterId: string): number | null {
   return randomInt(1, room.deck.length);
 }
 
-function legalCards(room: Room, playerId: string): Card[] {
+/** Picks a card for an AI seat using only what a person in that seat could see. */
+export function chooseAiCard(room: Room, playerId: string, boardId?: BoardId): Card {
+  const board = boardId ? room.boards?.[boardId] : undefined;
+  const turnPlayerId = board ? board.currentTurnPlayerId : room.turnPlayerId;
   const player = room.players.find((candidate) => candidate.id === playerId);
-  if (!player) throw new GameError('NOT_IN_ROOM', 'You are not seated in this room.');
-  return legalCardsForPlays(player.hand, room.currentTrick);
-}
-
-function legalCardsForPlays(hand: Card[], plays: PlayedCard[]): Card[] {
-  const ledSuit = plays[0]?.card.suit;
-  const suitCards = ledSuit ? hand.filter((card) => card.suit === ledSuit) : [];
-  return suitCards.length > 0 ? suitCards : hand;
-}
-
-function lowestCard(cards: Card[]): Card {
-  return [...cards].sort((a, b) => a.rank - b.rank)[0]!;
-}
-
-export function chooseAiCard(room: Room, playerId: string): Card {
-  if (room.phase !== 'TRICK_PLAY' || room.turnPlayerId !== playerId) {
+  if (
+    !player ||
+    turnPlayerId !== playerId ||
+    room.phase !== 'TRICK_PLAY' ||
+    (board && board.phase !== 'TRICK_PLAY')
+  ) {
     throw new GameError('NOT_AI_TURN', 'The AI does not own the current turn.');
   }
+  if (player.hand.length === 0) throw new GameError('EMPTY_HAND', 'The AI has no cards to play.');
 
-  const legal = legalCards(room, playerId);
-  if (legal.length === 0) throw new GameError('EMPTY_HAND', 'The AI has no cards to play.');
-  if (room.aiDifficulty === 'CASUAL') return legal[randomInt(legal.length)]!;
-
-  const options = room.aiDifficulty === 'DRY_6_MASTER' && room.trickNumber < 5
-    ? legal.filter((card) => card.rank > 7)
-    : legal;
-  const playable = options.length > 0 ? options : legal;
-
-  const ledCard = room.currentTrick[0]?.card;
-  if (!ledCard) {
-    // On the scoring trick, lead a scoring card when one is available.
-    if (room.trickNumber === 5) {
-      const ai = room.players.find((player) => player.id === playerId)!;
-      const aiTeam = teamForPlayer(room, playerId);
-      const currentScore = aiTeam === null ? ai.score : room.teamScores[aiTeam] ?? 0;
-      const needed = room.targetScore - currentScore;
-      const preferredRank: Rank | null = needed >= 3 ? 6 : needed >= 2 ? 7 : null;
-      const preferredCard = preferredRank === null
-        ? undefined
-        : playable.find((card) => card.rank === preferredRank);
-      if (preferredCard) return preferredCard;
-    }
-    return lowestCard(playable);
-  }
-
-  const winningCards = playable.filter(
-    (card) => card.suit === ledCard.suit && card.rank > ledCard.rank,
+  const otherBoard = board && Object.values(room.boards!).find((other) => other !== board);
+  return chooseCard(
+    {
+      hand: player.hand,
+      plays: board ? board.currentTrick : room.currentTrick,
+      trickNumber: board ? board.trickNumber : room.trickNumber,
+      tricks: board ? board.roundTricks : room.trickResults,
+      otherSeenCards: otherBoard
+        ? [...otherBoard.roundTricks.flatMap((trick) => trick.plays), ...otherBoard.currentTrick]
+            .map((play) => play.card)
+        : [],
+      turnOrder: turnOrderFrom(room, playerId, board),
+      pointsNeeded: Object.fromEntries(
+        room.players.map((candidate) => {
+          const teamId = teamForPlayer(room, candidate.id);
+          const score = teamId === null ? candidate.score : room.teamScores[teamId] ?? 0;
+          return [candidate.id, Math.max(1, room.targetScore - score)];
+        }),
+      ),
+      includeAceOfSpades: room.includeAceOfSpades,
+    },
+    room.aiDifficulty,
   );
-  if (winningCards.length === 0) return lowestCard(playable);
-
-  if (room.trickNumber === 5) {
-    // Take the highest scoring card the AI can use to win the final trick.
-    return [...winningCards].sort(
-      (a, b) => scoreForWinningCard(b.rank) - scoreForWinningCard(a.rank) || a.rank - b.rank,
-    )[0]!;
-  }
-
-  // Save stronger cards when a smaller legal card can take the trick.
-  return lowestCard(winningCards);
 }
 
+/** Play runs anticlockwise, so each turn passes to the previous seat. */
+function turnOrderFrom(room: Room, playerId: string, board?: SubBoardState): string[] {
+  if (board) return [playerId, ...board.playerIds.filter((id) => id !== playerId)];
+  const count = room.players.length;
+  const start = room.players.findIndex((player) => player.id === playerId);
+  return room.players.map((_, offset) => room.players[(start - offset + count) % count]!.id);
+}
+
+/** Plays the waiting move of any AI seat. Humans and unfinished card flights are left alone. */
 export function playAiTurns(room: Room): void {
-  if (room.scoringMode === 'TEAM_2V2' && room.boards) {
+  if (room.phase !== 'TRICK_PLAY') return;
+  if (room.boards) {
     for (const boardId of ['BOARD_1', 'BOARD_2'] as const) {
       const board = room.boards[boardId];
       if (
-        room.phase === 'TRICK_PLAY' &&
         board.phase === 'TRICK_PLAY' &&
         board.turnReadyAt === null &&
-        board.currentTurnPlayerId.startsWith(`ai:${room.code}`)
+        isBotSeat(room, board.currentTurnPlayerId)
       ) {
-        const aiPlayerId = board.currentTurnPlayerId;
-        const card = chooseAiBoardCard(room, board, aiPlayerId);
-        playCard(room, aiPlayerId, card.id, boardId);
+        const playerId = board.currentTurnPlayerId;
+        playCard(room, playerId, chooseAiCard(room, playerId, boardId).id, boardId);
       }
     }
     return;
   }
-  if (
-    room.gameMode === 'AI' &&
-    room.phase === 'TRICK_PLAY' &&
-    room.turnReadyAt === null &&
-    room.turnPlayerId?.startsWith(`ai:${room.code}`)
-  ) {
-    const aiPlayerId = room.turnPlayerId;
-    const card = chooseAiCard(room, aiPlayerId);
+  const playerId = room.turnPlayerId;
+  if (playerId !== null && room.turnReadyAt === null && isBotSeat(room, playerId)) {
     // AI moves pass through the same ownership, turn, and follow-suit checks.
-    playCard(room, aiPlayerId, card.id);
+    playCard(room, playerId, chooseAiCard(room, playerId).id);
   }
-}
-
-function chooseAiBoardCard(room: Room, board: SubBoardState, playerId: string): Card {
-  const player = room.players.find((candidate) => candidate.id === playerId);
-  if (!player || board.currentTurnPlayerId !== playerId || board.phase !== 'TRICK_PLAY') {
-    throw new GameError('NOT_AI_TURN', 'The AI does not own this board turn.');
-  }
-  const legal = legalCardsForPlays(player.hand, board.currentTrick);
-  if (legal.length === 0) throw new GameError('EMPTY_HAND', 'The AI has no cards to play.');
-  if (room.aiDifficulty === 'CASUAL') return legal[randomInt(legal.length)]!;
-  const options = room.aiDifficulty === 'DRY_6_MASTER' && board.trickNumber < 5
-    ? legal.filter((card) => card.rank > 7)
-    : legal;
-  const playable = options.length > 0 ? options : legal;
-  const ledCard = board.currentTrick[0]?.card;
-  if (!ledCard) {
-    if (board.trickNumber === 5) {
-      const needed = room.targetScore - (room.teamScores[player.teamId ?? 0] ?? 0);
-      const preferredRank: Rank | null = needed >= 3 ? 6 : needed >= 2 ? 7 : null;
-      const preferred = preferredRank === null
-        ? undefined
-        : playable.find((card) => card.rank === preferredRank);
-      if (preferred) return preferred;
-    }
-    return lowestCard(playable);
-  }
-  const winning = playable.filter((card) => card.suit === ledCard.suit && card.rank > ledCard.rank);
-  if (winning.length === 0) return lowestCard(playable);
-  if (board.trickNumber === 5) {
-    return [...winning].sort(
-      (a, b) => scoreForWinningCard(b.rank) - scoreForWinningCard(a.rank) || a.rank - b.rank,
-    )[0]!;
-  }
-  return lowestCard(winning);
 }
 
 export function dealRound(
@@ -362,7 +317,7 @@ export function dealRound(
   room.dealSequenceNumber = 0;
   room.lastDealtPlayerId = null;
   room.lastDealtBatchSize = 0;
-  room.dealEndsAt = Date.now() + 350;
+  room.dealEndsAt = Date.now() + timings.dealLeadIn;
   room.trickNumber = 1;
   room.roundStarterId = starterId;
   room.leadPlayerId = null;
@@ -442,9 +397,7 @@ export function dealNextBatch(room: Room, token: number): void {
 
   if (room.dealIndex === room.dealQueue.length) {
     const invalidHand = room.players.some((candidate) =>
-      candidate.hand.length !== 5 ||
-      candidate.hand.every((card) => card.rank <= 10) ||
-      candidate.hand.every((card) => card.suit === candidate.hand[0]?.suit),
+      candidate.hand.length !== 5 || needsRedeal(candidate.hand),
     );
     if (invalidHand) {
       room.redealCount += 1;
@@ -455,11 +408,11 @@ export function dealNextBatch(room: Room, token: number): void {
     }
     sortHands(room.players);
     room.dealFinalizing = true;
-    room.dealEndsAt = Date.now() + 650;
+    room.dealEndsAt = Date.now() + timings.dealSettle;
     return;
   }
 
-  room.dealEndsAt = Date.now() + 850;
+  room.dealEndsAt = Date.now() + timings.dealBatch;
 }
 
 function finishDeal(room: Room): void {
@@ -469,9 +422,7 @@ function finishDeal(room: Room): void {
   if (room.boards) {
     for (const board of Object.values(room.boards)) {
       board.phase = 'TRICK_PLAY';
-      board.turnEndsAt = room.turnTimerSeconds === 0
-        ? null
-        : Date.now() + room.turnTimerSeconds * 1_000;
+      board.turnEndsAt = turnDeadline(room);
       board.turnToken += 1;
     }
   }
@@ -481,9 +432,7 @@ function finishDeal(room: Room): void {
   room.leadPlayerId = openingLeader.id;
   room.turnPlayerId = openingLeader.id;
   room.turnReadyAt = null;
-  room.turnEndsAt = room.turnTimerSeconds === 0
-    ? null
-    : Date.now() + room.turnTimerSeconds * 1_000;
+  room.turnEndsAt = turnDeadline(room);
   room.dealFinalizing = false;
   room.dealEndsAt = null;
 }
@@ -532,42 +481,21 @@ export function playCard(room: Room, playerId: string, cardId: string, boardId?:
   if (room.currentTrick.length < room.players.length) {
     const currentIndex = room.players.findIndex((candidate) => candidate.id === playerId);
     room.turnPlayerId = room.players[(currentIndex - 1 + room.players.length) % room.players.length]!.id;
-    room.turnReadyAt = Date.now() + CARD_FLIGHT_DURATION_MS;
+    room.turnReadyAt = Date.now() + timings.cardFlight;
     room.turnEndsAt = null;
     return;
   }
 
-  const led = room.currentTrick[0]!.card.suit;
-  const winningPlay = room.currentTrick
-    .filter((play) => play.card.suit === led)
-    .reduce((best, play) => (play.card.rank > best.card.rank ? play : best));
-  const winner = room.players.find((candidate) => candidate.id === winningPlay.playerId)!;
-  let points = 0;
-  let chainBonus = 0;
-  let comboName: string | null = null;
-  if (room.trickNumber === 5) {
-    points = scoreForWinningCard(winningPlay.card.rank);
-    const trickFour = room.trickResults.find((result) => result.trickNumber === 4);
-    const chainCards = [trickFour?.winningCard.rank, winningPlay.card.rank];
-    if (
-      trickFour &&
-      chainCards.every((rank) => rank === 6 || rank === 7) &&
-      sameScoringSide(room, trickFour.winnerId, winner.id)
-    ) {
-      chainBonus = scoreForWinningCard(trickFour.winningCard.rank);
-      points += chainBonus;
-      comboName = chainComboName(trickFour.winningCard.rank, winningPlay.card.rank);
-    }
-  }
+  const best = winningPlay(room.currentTrick);
+  const winner = room.players.find((candidate) => candidate.id === best.playerId)!;
+  const award = awardFor(room.trickNumber, room.trickResults, winner.id, best.card.rank);
 
   room.trickResults.push({
     trickNumber: room.trickNumber,
     winnerId: winner.id,
     winnerName: winner.name,
-    winningCard: winningPlay.card,
-    points,
-    chainBonus,
-    comboName,
+    winningCard: best.card,
+    ...award,
     plays: room.currentTrick.map((play) => ({ ...play, card: { ...play.card } })),
   });
 
@@ -578,16 +506,43 @@ export function playCard(room: Room, playerId: string, cardId: string, boardId?:
   room.turnReadyAt = null;
   room.turnEndsAt = null;
   if (room.trickNumber === 5) {
-    const teamId = teamForPlayer(room, winner.id);
-    if (teamId !== null) {
-      room.teamScores[teamId] = (room.teamScores[teamId] ?? 0) + points;
-      room.roundTeamPoints[teamId] = (room.roundTeamPoints[teamId] ?? 0) + points;
-    } else {
-      winner.score += points;
-    }
-    room.lastRoundPoints = points;
+    winner.score += award.points;
+    room.lastRoundPoints = award.points;
     room.roundWinnerId = winner.id;
+    tallyRoundWin(room, winner.id, best.card.rank, award);
   }
+}
+
+/** Tricks 1-4 score nothing; Trick 5 scores, plus any chain from the same player's Trick 4. */
+function awardFor(
+  trickNumber: number,
+  earlierTricks: Room['trickResults'],
+  winnerId: string,
+  rank: Rank,
+): TrickFiveAward {
+  if (trickNumber !== 5) return { points: 0, chainBonus: 0, comboName: null };
+  const trickFour = earlierTricks.find((result) => result.trickNumber === 4);
+  return trickFiveAward(
+    rank,
+    trickFour && trickFour.winnerId === winnerId ? trickFour.winningCard.rank : null,
+  );
+}
+
+function tallyRoundWin(room: Room, winnerId: string, rank: Rank, award: TrickFiveAward): void {
+  const tally = (room.tallies[winnerId] ??= emptyTally());
+  tally.roundsWon += 1;
+  tally.points += award.points;
+  tally.bestRound = Math.max(tally.bestRound, award.points);
+  if (rank === 6) tally.dry6 += 1;
+  if (rank === 7) tally.dry7 += 1;
+  if (award.chainBonus > 0) tally.chains += 1;
+  if (award.comboName === 'Double 6') tally.doubleSixes += 1;
+}
+
+function emptyTally(): MatchTally {
+  return {
+    roundsWon: 0, points: 0, dry6: 0, dry7: 0, chains: 0, doubleSixes: 0, bestRound: 0,
+  };
 }
 
 function playCardOnBoard(room: Room, boardId: BoardId, playerId: string, cardId: string): void {
@@ -620,40 +575,23 @@ function playCardOnBoard(room: Room, boardId: BoardId, playerId: string, cardId:
 
   if (board.currentTrick.length < 2) {
     board.currentTurnPlayerId = board.playerIds.find((id) => id !== playerId)!;
-    board.turnReadyAt = Date.now() + CARD_FLIGHT_DURATION_MS;
+    board.turnReadyAt = Date.now() + timings.cardFlight;
     board.turnEndsAt = null;
     return;
   }
 
-  const ledSuit = board.ledSuit!;
-  const winnerPlay = board.currentTrick
-    .filter((play) => play.card.suit === ledSuit)
-    .reduce((best, play) => play.card.rank > best.card.rank ? play : best);
+  const winnerPlay = winningPlay(board.currentTrick);
   const winner = room.players.find((candidate) => candidate.id === winnerPlay.playerId)!;
-  let points = board.trickNumber === 5 ? scoreForWinningCard(winnerPlay.card.rank) : 0;
-  let chainBonus = 0;
-  let comboName: string | null = null;
-  if (board.trickNumber === 5) {
-    const trickFour = board.roundTricks.find((result) => result.trickNumber === 4);
-    const ranks = [trickFour?.winningCard.rank, winnerPlay.card.rank];
-    if (trickFour && trickFour.winnerId === winner.id && ranks.every((rank) => rank === 6 || rank === 7)) {
-      chainBonus = scoreForWinningCard(trickFour.winningCard.rank);
-      points += chainBonus;
-      comboName = chainComboName(trickFour.winningCard.rank, winnerPlay.card.rank);
-    }
-  }
+  const award = awardFor(board.trickNumber, board.roundTricks, winner.id, winnerPlay.card.rank);
 
-  const result = {
+  board.roundTricks.push({
     trickNumber: board.trickNumber,
     winnerId: winner.id,
     winnerName: winner.name,
     winningCard: winnerPlay.card,
-    points,
-    chainBonus,
-    comboName,
+    ...award,
     plays: board.currentTrick.map((play) => ({ ...play, card: { ...play.card } })),
-  };
-  board.roundTricks.push(result);
+  });
   board.pendingTrickWinnerId = winner.id;
   board.phase = 'TRICK_RESOLVING';
   board.turnReadyAt = null;
@@ -663,15 +601,16 @@ function playCardOnBoard(room: Room, boardId: BoardId, playerId: string, cardId:
   if (board.trickNumber === 5) {
     const teamId = winner.teamId;
     if (teamId === null) throw new GameError('TEAM_ASSIGNMENT_MISSING', 'This board winner has no team.');
-    const reason = comboName ?? (winnerPlay.card.rank === 6
+    const reason = award.comboName ?? (winnerPlay.card.rank === 6
       ? 'Dry 6'
       : winnerPlay.card.rank === 7 ? 'Dry 7' : '8-Ace');
     board.roundResult = {
       winnerPlayerId: winner.id,
       winnerTeamId: teamId as 0 | 1,
-      points,
+      points: award.points,
       reason,
     };
+    tallyRoundWin(room, winner.id, winnerPlay.card.rank, award);
   }
 }
 
@@ -696,9 +635,15 @@ export function resolveBoardTrick(room: Room, boardId: BoardId, token: number): 
   board.currentTurnPlayerId = winnerId;
   board.phase = 'TRICK_PLAY';
   board.turnReadyAt = null;
-  board.turnEndsAt = room.turnTimerSeconds === 0
-    ? null
-    : Date.now() + room.turnTimerSeconds * 1_000;
+  board.turnEndsAt = turnDeadline(room);
+}
+
+/** A played card has landed: unlock the next turn and start its clock. */
+export function finishCardFlight(room: Room, boardId?: BoardId): void {
+  const turn = boardId ? room.boards?.[boardId] : room;
+  if (!turn || turn.turnReadyAt === null) return;
+  turn.turnReadyAt = null;
+  turn.turnEndsAt = turnDeadline(room);
 }
 
 export function timeoutTurn(room: Room, playerId: string): void {
@@ -707,17 +652,23 @@ export function timeoutTurn(room: Room, playerId: string): void {
     room.turnPlayerId !== playerId ||
     room.turnReadyAt !== null
   ) return;
-  const legal = legalCards(room, playerId);
-  if (legal.length === 0) return;
-  playCard(room, playerId, lowestCard(legal).id);
+  const player = room.players.find((candidate) => candidate.id === playerId);
+  if (!player || player.hand.length === 0) return;
+  playCard(room, playerId, lowestCard(legalCards(player.hand, room.currentTrick)).id);
 }
 
 export function timeoutBoardTurn(room: Room, boardId: BoardId, playerId: string): void {
   const board = room.boards?.[boardId];
-  if (room.phase !== 'TRICK_PLAY' || !board || board.phase !== 'TRICK_PLAY' || board.currentTurnPlayerId !== playerId) return;
+  if (
+    room.phase !== 'TRICK_PLAY' ||
+    !board ||
+    board.phase !== 'TRICK_PLAY' ||
+    board.currentTurnPlayerId !== playerId ||
+    board.turnReadyAt !== null
+  ) return;
   const player = room.players.find((candidate) => candidate.id === playerId);
   if (!player) return;
-  const fallbackCard = lowestCard(legalCardsForPlays(player.hand, board.currentTrick));
+  const fallbackCard = lowestCard(legalCards(player.hand, board.currentTrick));
   playCardOnBoard(room, boardId, playerId, fallbackCard.id);
 }
 
@@ -778,6 +729,37 @@ export function checkBothBoardsFinished(room: Room): void {
   room.turnPlayerId = null;
   room.currentTrick = [];
   room.pendingTrickWinnerId = null;
+  closeRound(room);
+}
+
+/** Starts the wait for the next deal, or writes the report of a finished match. */
+function closeRound(room: Room): void {
+  if (room.phase === 'ROUND_OVER') {
+    room.actionEndsAt = actionDeadline(room, timings.nextRoundLimit);
+  } else if (room.phase === 'MATCH_OVER') {
+    room.matchReport = buildMatchReport(room);
+  }
+}
+
+function buildMatchReport(room: Room): MatchReport {
+  return {
+    matchNumber: room.matchNumber,
+    rounds: room.roundNumber,
+    durationSeconds: Math.round((Date.now() - (room.matchStartedAt ?? Date.now())) / 1_000),
+    players: room.players.map((player) => {
+      const teamId = teamForPlayer(room, player.id);
+      return {
+        ...(room.tallies[player.id] ?? emptyTally()),
+        playerId: player.id,
+        name: player.name,
+        teamId,
+        score: teamId === null ? player.score : room.teamScores[teamId] ?? 0,
+        won: teamId === null
+          ? player.id === room.matchWinnerId
+          : teamId === room.matchWinnerTeam,
+      };
+    }),
+  };
 }
 
 export function resolveTrick(room: Room, token: number): void {
@@ -795,14 +777,13 @@ export function resolveTrick(room: Room, token: number): void {
     room.matchWinnerTeam = null;
     room.leadPlayerId = reachedTarget ? null : winner.id;
     room.turnPlayerId = null;
+    closeRound(room);
   } else {
     room.trickNumber += 1;
     room.leadPlayerId = winnerId;
     room.turnPlayerId = winnerId;
     room.phase = 'TRICK_PLAY';
-    room.turnEndsAt = room.turnTimerSeconds === 0
-      ? null
-      : Date.now() + room.turnTimerSeconds * 1_000;
+    room.turnEndsAt = turnDeadline(room);
   }
   room.currentTrick = [];
   room.pendingTrickWinnerId = null;
@@ -817,7 +798,8 @@ export function nextRound(room: Room, playerId: string): void {
   if (room.phase !== 'ROUND_OVER') {
     throw new GameError('ROUND_NOT_OVER', 'The current round is still in progress.');
   }
-  if (playerId !== room.roundWinnerId && !(room.gameMode === 'AI' && playerId === room.hostId)) {
+  // The winner still deals; when the AI holds that seat, any person may ask it to.
+  if (playerId !== room.roundWinnerId && !isBotSeat(room, room.roundWinnerId)) {
     throw new GameError('ROUND_WINNER_ONLY', 'The player who won the round deals the next hand.');
   }
   const starterIndex = room.players.findIndex((player) => player.id === room.roundWinnerId);
@@ -830,8 +812,94 @@ export function nextRound(room: Room, playerId: string): void {
   prepareDeckCut(room, nextStarter.id, nextCutter.id);
 }
 
-export function roomView(room: Room, playerId: string) {
+/** Starts another match at the same table. The last round's winner deals first. */
+export function startRematch(room: Room): void {
+  if (room.phase !== 'MATCH_OVER') {
+    throw new GameError('MATCH_NOT_OVER', 'The current match is still in progress.');
+  }
+  const dealerIndex = Math.max(
+    0,
+    room.players.findIndex((player) => player.id === room.roundWinnerId),
+  );
+  for (const player of room.players) {
+    player.score = 0;
+    // Anyone who did not ask for this match has the AI play for them until they return.
+    if (!isBotSeat(room, player.id) && !room.rematchVotes.includes(player.id)) {
+      player.status = 'SITTING_OUT';
+    }
+  }
+  room.matchNumber += 1;
+  room.matchStartedAt = Date.now();
+  room.tallies = {};
+  room.matchReport = null;
+  room.matchRecorded = false;
+  room.rematchVotes = [];
+  room.roundNumber = 0;
+  room.redealCount = 0;
+  room.lastRoundPoints = 0;
+  room.roundWinnerId = null;
+  room.matchWinnerId = null;
+  room.matchWinnerTeam = null;
+  room.teamScores = [0, 0];
+  room.roundTeamPoints = [0, 0];
+  room.suddenDeath = false;
+  prepareDeckCut(
+    room,
+    room.players[dealerIndex]!.id,
+    room.players[(dealerIndex + 1) % room.players.length]!.id,
+  );
+}
+
+/** The people whose agreement a rematch needs: everyone still seated and connected. */
+export function rematchVoters(room: Room): string[] {
+  return humansPlaying(room).filter((player) => player.connected).map((player) => player.id);
+}
+
+/**
+ * With the turn timer off, a disconnected player would stall the table forever.
+ * Give that one turn a deadline, and lift it as soon as the player is back.
+ */
+export function syncAwayTurnDeadline(room: Room): void {
+  if (room.turnTimerSeconds !== 0 || room.phase !== 'TRICK_PLAY') return;
+  const deadline = (playerId: string | null, turnReadyAt: number | null, current: number | null) => {
+    const player = room.players.find((candidate) => candidate.id === playerId);
+    const isAway = player && !player.connected && !isBotSeat(room, player.id);
+    if (!isAway || turnReadyAt !== null || !someoneIsHere(room)) return null;
+    return current ?? Date.now() + timings.awayTurnLimit;
+  };
+  if (room.boards) {
+    for (const board of Object.values(room.boards)) {
+      if (board.phase !== 'TRICK_PLAY') continue;
+      board.turnEndsAt = deadline(board.currentTurnPlayerId, board.turnReadyAt, board.turnEndsAt);
+    }
+    return;
+  }
+  room.turnEndsAt = deadline(room.turnPlayerId, room.turnReadyAt, room.turnEndsAt);
+}
+
+/** A table pauses while nobody is there; the first person back gets a full countdown. */
+export function resumeTable(room: Room): void {
+  if (room.actionEndsAt !== null) {
+    room.actionEndsAt = actionDeadline(
+      room,
+      room.phase === 'ROUND_OVER' ? timings.nextRoundLimit : timings.deckActionLimit,
+    );
+  }
+  if (room.phase !== 'TRICK_PLAY') return;
+  if (room.boards) {
+    for (const board of Object.values(room.boards)) {
+      if (board.phase === 'TRICK_PLAY' && board.turnReadyAt === null) {
+        board.turnEndsAt = turnDeadline(room);
+      }
+    }
+  } else if (room.turnReadyAt === null) {
+    room.turnEndsAt = turnDeadline(room);
+  }
+}
+
+export function roomView(room: Room, playerId: string): RoomView {
   return {
+    serverTime: Date.now(),
     roomCode: room.code,
     hostId: room.hostId,
     targetScore: room.targetScore,
@@ -867,6 +935,7 @@ export function roomView(room: Room, playerId: string) {
       cardCount: player.hand.length,
       // A player's own hand is private; other hands are never sent to this socket.
       hand: player.id === playerId ? player.hand : null,
+      autopilot: player.status !== 'PLAYING',
     })),
     myPlayerId: playerId,
     roundNumber: room.roundNumber,
@@ -885,5 +954,11 @@ export function roomView(room: Room, playerId: string) {
     suddenDeath: room.suddenDeath,
     roundWinnerId: room.roundWinnerId,
     redealCount: room.redealCount,
+    actionEndsAt: room.actionEndsAt,
+    matchNumber: room.matchNumber,
+    matchReport: room.matchReport,
+    rematch: room.phase === 'MATCH_OVER'
+      ? { votes: room.rematchVotes, needed: rematchVoters(room) }
+      : null,
   };
 }

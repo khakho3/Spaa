@@ -1,781 +1,617 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+
+import '../game/ai.dart';
+import '../game/cards.dart';
+import '../game/game_clock.dart';
+import '../game/progress.dart';
+import '../game/room.dart';
+import 'game_server_service.dart' show GameServerException;
 import 'game_session.dart';
 
-/// An in-process AI game for testing and playing without the hosted game server.
-/// Its state shape mirrors the online room view consumed by MatchRoomScreen.
+const int _me = 0;
+
+/// The same pauses as backend/src/game/timing.ts.
+const _shuffleTime = Duration(seconds: 10);
+const _cutTime = Duration(milliseconds: 850);
+const _joinTime = Duration(milliseconds: 900);
+const _dealLeadIn = Duration(milliseconds: 350);
+const _dealTime = Duration(milliseconds: 850);
+const _dealSettle = Duration(milliseconds: 650);
+const _cardFlight = Duration(seconds: 2);
+const _trickReview = Duration(milliseconds: 2250);
+const _aiDeckAction = Duration(milliseconds: 900);
+
+class _Seat {
+  _Seat(this.index, {required this.teamId})
+    : id = index == _me ? 'me' : 'ai:$index',
+      name = switch (index) {
+        _me => 'You',
+        1 => 'Spa AI',
+        _ => 'Spa AI $index',
+      };
+
+  final int index;
+  final int? teamId;
+  final String id;
+  final String name;
+  List<SpaCard> hand = [];
+  int score = 0;
+
+  int roundsWon = 0;
+  int dry6 = 0;
+  int dry7 = 0;
+  int chains = 0;
+  int bestRound = 0;
+
+  bool get isAi => index != _me;
+}
+
+/// The one table everybody shares, or one of the two in a 2v2 round.
+class _Table {
+  _Table(this.boardId, this.order, this.turn);
+
+  final String boardId;
+
+  /// Seats in playing order, which is anticlockwise.
+  final List<int> order;
+  int turn;
+  int trickNumber = 1;
+  List<Play> plays = [];
+  List<Trick> tricks = [];
+  String phase = 'TRICK_PLAY';
+
+  /// Set while a card is in the air and nobody may play.
+  int? readyAt;
+  Timer? timer;
+
+  bool get isDone => phase == 'WAITING_FOR_OTHER_BOARD';
+  int after(int seat) => order[(order.indexOf(seat) + 1) % order.length];
+}
+
+/// A match against the AI on this phone alone: no account and no connection. It
+/// follows backend/src/game/rules.ts and describes the table in the same words,
+/// so the match screen cannot tell the two apart.
 class LocalAiGameService implements GameSession {
-  LocalAiGameService();
-
-  static const _humanId = 'local:you';
-  static const _suits = ['SPADES', 'HEARTS', 'DIAMONDS', 'CLUBS'];
-  static const _ranks = [6, 7, 8, 9, 10, 11, 12, 13, 14];
-  static const _flightDuration = Duration(seconds: 2);
-  static const _resolutionDuration = Duration(milliseconds: 1800);
-
-  final Random _random = Random();
-  final StreamController<Map<String, dynamic>> _stateController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<String> _roomClosedController =
-      StreamController<String>.broadcast();
-  final List<_LocalPlayer> _players = [];
-  final List<Map<String, dynamic>> _currentTrick = [];
-  final List<Map<String, dynamic>> _trickResults = [];
-  final List<_DealBatch> _dealQueue = [];
-  final List<Map<String, dynamic>> _deck = [];
-  final List<int> _teamScores = [0, 0];
-  Timer? _phaseTimer;
-  Timer? _clockTimer;
-
-  String _roomCode = 'LOCAL';
-  String _phase = 'WAITING_FOR_PLAYERS';
-  String _scoringMode = 'INDIVIDUAL';
-  String _aiDifficulty = 'STREET_PRO';
-  String _shufflerId = _humanId;
-  String _cutterId = '';
-  String _roundStarterId = _humanId;
-  String? _turnPlayerId;
-  String? _leadPlayerId;
-  String? _roundWinnerId;
-  String? _matchWinnerId;
-  int? _cutCount;
-  int? _lastDealtBatchSize;
-  String? _lastDealtPlayerId;
-  DateTime? _shuffleEndsAt;
-  DateTime? _cutEndsAt;
-  DateTime? _reassemblyEndsAt;
-  DateTime? _dealEndsAt;
-  DateTime? _turnReadyAt;
-  DateTime? _turnEndsAt;
-  int _targetScore = 10;
-  int _maxPlayers = 3;
-  int _roundNumber = 1;
-  int _trickNumber = 1;
-  int _dealIndex = 0;
-  int _dealSequenceNumber = 0;
-  int _redealCount = 0;
-  int _lastRoundPoints = 0;
-  int? _pendingTrickWinnerSeat;
-  bool _includeAceOfSpades = false;
-  bool _dealFinalizing = false;
-  bool _disposed = false;
-  bool _suddenDeath = false;
-
-  @override
-  Stream<Map<String, dynamic>> get states => _stateController.stream;
-
-  @override
-  Stream<String> get roomClosures => _roomClosedController.stream;
-
-  Future<Map<String, dynamic>> quickMatchAgainstAi(
-    int targetScore, {
-    int playerCount = 2,
-    String scoringMode = 'INDIVIDUAL',
-    String aiDifficulty = 'STREET_PRO',
-    bool includeAceOfSpades = false,
-  }) async {
-    if (targetScore < 1) {
-      throw ArgumentError.value(
-        targetScore,
-        'targetScore',
-        'Must be positive.',
-      );
-    }
-    if (playerCount < 2 || playerCount > 4) {
-      throw ArgumentError.value(playerCount, 'playerCount', 'Use 2, 3, or 4.');
-    }
-    _targetScore = targetScore;
-    _maxPlayers = playerCount;
-    _scoringMode = playerCount == 4 && scoringMode == 'TEAM_2V2'
-        ? 'TEAM_2V2'
-        : 'INDIVIDUAL';
-    _aiDifficulty = aiDifficulty;
-    _includeAceOfSpades = includeAceOfSpades;
-    _roomCode = 'LOCAL';
-    _players
-      ..clear()
-      ..add(
-        _LocalPlayer(
-          id: _humanId,
-          name: 'You',
-          seatIndex: 0,
-          teamId: _scoringMode == 'TEAM_2V2' ? 0 : null,
-        ),
-      );
-    for (var seat = 1; seat < playerCount; seat++) {
-      _players.add(
-        _LocalPlayer(
-          id: 'ai:local:$seat',
-          name: seat == 1 ? 'Spa AI' : 'Spa AI $seat',
-          seatIndex: seat,
-          teamId: _scoringMode == 'TEAM_2V2' ? seat % 2 : null,
-        ),
-      );
-    }
-    _roundNumber = 1;
-    _teamScores
-      ..[0] = 0
-      ..[1] = 0;
-    _suddenDeath = false;
-    _matchWinnerId = null;
-    _redealCount = 0;
-    _clockTimer?.cancel();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_disposed) return;
-      if (_phase == 'TRICK_PLAY' &&
-          _turnPlayerId == _humanId &&
-          _turnReadyAt == null &&
-          _turnEndsAt != null &&
-          DateTime.now().isAfter(_turnEndsAt!)) {
-        final legal = _legalCards(_players.first);
-        if (legal.isNotEmpty) _playCardFor(_players.first, legal.first);
-      } else if (_phase == 'TRICK_PLAY') {
-        _publish();
-      }
-    });
-
-    _prepareShuffle(_humanId, _playerAfter(_humanId).id);
-    return {'roomCode': _roomCode, 'state': _view()};
+  LocalAiGameService({
+    required this.targetScore,
+    required int playerCount,
+    bool isTeamGame = false,
+    this.difficulty = AiDifficulty.streetPro,
+    this.includeAceOfSpades = false,
+    math.Random? random,
+  }) : _random = random ?? math.Random.secure(),
+       _isTeamGame = isTeamGame && playerCount == 4,
+       _seats = [
+         for (var seat = 0; seat < playerCount; seat++)
+           _Seat(
+             seat,
+             teamId: isTeamGame && playerCount == 4 ? seat % 2 : null,
+           ),
+       ] {
+    _shuffle(dealer: _me);
   }
 
-  @override
-  Future<void> chooseSeat(int seatIndex) async =>
-      throw UnsupportedError('Local practice has no room seats.');
+  final int targetScore;
+  final AiDifficulty difficulty;
+  final bool includeAceOfSpades;
+  final bool _isTeamGame;
+  final math.Random _random;
+  final List<_Seat> _seats;
+  final _room = ValueNotifier<Room?>(null);
+
+  RoomPhase _phase = RoomPhase.shuffling;
+  Timer? _deckTimer;
+  List<SpaCard> _deck = [];
+  int _dealer = _me;
+  int? _cutCount;
+  int? _shuffleEndsAt;
+  List<({int seat, int cards})> _packets = const [];
+  int _dealt = 0;
+  bool _dealFinalizing = false;
+  int _redealCount = 0;
+  List<_Table> _tables = [];
+
+  int _matchStartedAt = GameClock.now();
+  int _roundNumber = 0;
+  int _lastRoundPoints = 0;
+  int? _roundWinner;
+  int? _matchWinner;
+  int? _matchWinnerTeam;
+  bool _suddenDeath = false;
+  List<int> _teamScores = [0, 0];
+  List<int> _roundTeamPoints = [0, 0];
 
   @override
-  Future<void> setScoringMode(String scoringMode) async =>
-      throw UnsupportedError('Choose a local mode before the match starts.');
-
+  ValueListenable<Room?> get room => _room;
   @override
-  Future<void> startRoom() async =>
-      throw UnsupportedError('Local practice starts from Quick Match.');
-
+  final ValueListenable<bool> isConnected = ValueNotifier(true);
   @override
-  Future<void> closeRoom() async =>
-      throw UnsupportedError('Local practice does not use room codes.');
-
+  final ValueListenable<MatchProgress?> progress = ValueNotifier(null);
   @override
-  Future<void> leaveRoom() async =>
-      throw UnsupportedError('Local practice does not use room codes.');
+  Stream<String> get closures => const Stream.empty();
+
+  int get _cutter => (_dealer + 1) % _seats.length;
+
+  // Before the first card: shuffle, cut, join, deal.
+
+  void _shuffle({required int dealer}) {
+    _dealer = dealer;
+    _deck = deckCards(includeAceOfSpades: includeAceOfSpades)..shuffle(_random);
+    _cutCount = null;
+    _tables = [];
+    for (final seat in _seats) {
+      seat.hand = [];
+    }
+    _phase = RoomPhase.shuffling;
+    _shuffleEndsAt = GameClock.now() + _shuffleTime.inMilliseconds;
+    _nextStep(_shuffleTime, () {
+      _phase = RoomPhase.cutDeck;
+      if (_cutter == _me) return;
+      // The AI sometimes taps the deck and leaves it as it is.
+      final cut = _random.nextInt(100) < 20
+          ? null
+          : 1 + _random.nextInt(_deck.length - 1);
+      _nextStep(_aiDeckAction, () => _cut(cut));
+    });
+    _publish();
+  }
+
+  void _cut(int? cutCount) {
+    _cutCount = cutCount;
+    _phase = RoomPhase.cuttingDeck;
+    _nextStep(_cutTime, () {
+      if (cutCount == null) {
+        _deal();
+        return;
+      }
+      _phase = RoomPhase.reassembleDeck;
+      if (_dealer != _me) _nextStep(_aiDeckAction, _join);
+    });
+  }
+
+  void _join() {
+    // The remaining packet goes on top of the one that was lifted off.
+    final cutCount = _cutCount!;
+    _deck = [..._deck.skip(cutCount), ..._deck.take(cutCount)];
+    _phase = RoomPhase.reassemblingDeck;
+    _nextStep(_joinTime, _deal);
+  }
+
+  void _deal() {
+    final count = _seats.length;
+    int? leaderAmong(List<int> seats) => [
+      for (var step = 1; step <= count; step++) (_dealer - step) % count,
+    ].where(seats.contains).firstOrNull;
+
+    if (_isTeamGame) {
+      _tables = [
+        for (final (index, order) in const [
+          [1, 0],
+          [3, 2],
+        ].indexed)
+          _Table('BOARD_${index + 1}', order, leaderAmong(order)!),
+      ];
+      // One table gets all its cards before the other, from the same deck.
+      _packets = [
+        for (final table in _tables)
+          for (final cards in const [3, 2])
+            for (final seat in table.order.reversed) (seat: seat, cards: cards),
+      ];
+    } else {
+      final order = [for (var seat = count - 1; seat >= 0; seat--) seat];
+      _tables = [_Table('', order, leaderAmong(order)!)];
+      // The cutter gets the first packet, and dealing runs clockwise.
+      _packets = [
+        for (final cards in const [3, 2])
+          for (var step = 1; step <= count; step++)
+            (seat: (_dealer + step) % count, cards: cards),
+      ];
+    }
+    _dealt = 0;
+    _dealFinalizing = false;
+    _phase = RoomPhase.dealing;
+    _nextStep(_dealLeadIn, _dealPacket);
+  }
+
+  void _dealPacket() {
+    final (:seat, :cards) = _packets[_dealt];
+    _seats[seat].hand.addAll(_deck.take(cards));
+    _deck.removeRange(0, cards);
+    _dealt++;
+    if (_dealt < _packets.length) {
+      _nextStep(_dealTime, _dealPacket);
+      return;
+    }
+    if (_seats.any((seat) => needsRedeal(seat.hand))) {
+      _redealCount++;
+      _shuffle(dealer: _dealer);
+      return;
+    }
+    for (final seat in _seats) {
+      seat.hand.sort(
+        (a, b) =>
+            a.suit == b.suit ? a.rank - b.rank : a.suit.index - b.suit.index,
+      );
+    }
+    _dealFinalizing = true;
+    _nextStep(_dealSettle, () {
+      _phase = RoomPhase.trickPlay;
+      _roundNumber++;
+      _tables.forEach(_letAiPlay);
+    });
+  }
+
+  // The round itself.
+
+  void _letAiPlay(_Table table) {
+    final seat = _seats[table.turn];
+    if (!seat.isAi) return;
+    int needed(_Seat seat) => math.max(
+      1,
+      targetScore -
+          (seat.teamId == null ? seat.score : _teamScores[seat.teamId!]),
+    );
+    final start = table.order.indexOf(seat.index);
+    final card = chooseCard(
+      AiView(
+        hand: seat.hand,
+        plays: table.plays,
+        trickNumber: table.trickNumber,
+        tricks: table.tricks,
+        turnOrder: [
+          for (var step = 0; step < table.order.length; step++)
+            _seats[table.order[(start + step) % table.order.length]].id,
+        ],
+        pointsNeeded: {for (final seat in _seats) seat.id: needed(seat)},
+        includeAceOfSpades: includeAceOfSpades,
+        otherSeenCards: [
+          for (final other in _tables)
+            if (other != table) ...[
+              for (final trick in other.tricks)
+                for (final play in trick.plays) play.card,
+              for (final play in other.plays) play.card,
+            ],
+        ],
+      ),
+      difficulty,
+      _random,
+    );
+    _play(table, seat, card);
+  }
+
+  void _play(_Table table, _Seat seat, SpaCard card) {
+    seat.hand = [
+      for (final held in seat.hand)
+        if (held != card) held,
+    ];
+    table.plays = [
+      ...table.plays,
+      Play(playerId: seat.id, playerName: seat.name, card: card),
+    ];
+    if (table.plays.length < table.order.length) {
+      table.turn = table.after(seat.index);
+      table.readyAt = GameClock.now() + _cardFlight.inMilliseconds;
+      table.timer = Timer(_cardFlight, () {
+        table.readyAt = null;
+        _letAiPlay(table);
+        _publish();
+      });
+      return;
+    }
+
+    final best = leadingPlay(table.plays)!;
+    final winner = _seats.firstWhere((seat) => seat.id == best.playerId);
+    final isLast = table.trickNumber == tricksPerRound;
+    final trickFour = table.tricks.lastOrNull;
+    final award = isLast
+        ? lastTrickAward(
+            best.card.rank,
+            trickFour?.winnerId == winner.id ? trickFour?.bestCard?.rank : null,
+          )
+        : (points: 0, chainBonus: 0, comboName: null);
+    table.tricks = [
+      ...table.tricks,
+      Trick(
+        trickNumber: table.trickNumber,
+        winnerId: winner.id,
+        winnerName: winner.name,
+        plays: table.plays,
+        winningCard: best.card,
+        points: award.points,
+        chainBonus: award.chainBonus,
+        comboName: award.comboName,
+      ),
+    ];
+    table.phase = 'TRICK_RESOLVING';
+    if (isLast) _recordWin(winner, best.card.rank, award);
+    table.timer = Timer(_trickReview, () {
+      _clearTrick(table, winner.index);
+      _publish();
+    });
+  }
+
+  void _recordWin(_Seat winner, int rank, TrickAward award) {
+    winner.score += award.points;
+    winner.roundsWon++;
+    winner.bestRound = math.max(winner.bestRound, award.points);
+    if (rank == 6) winner.dry6++;
+    if (rank == 7) winner.dry7++;
+    if (award.chainBonus > 0) winner.chains++;
+  }
+
+  void _clearTrick(_Table table, int winner) {
+    table.plays = [];
+    if (table.trickNumber < tricksPerRound) {
+      table
+        ..trickNumber += 1
+        ..turn = winner
+        ..phase = 'TRICK_PLAY';
+      _letAiPlay(table);
+      return;
+    }
+    table.phase = 'WAITING_FOR_OTHER_BOARD';
+    if (_tables.every((table) => table.isDone)) _finishRound();
+  }
+
+  void _finishRound() {
+    final results = [for (final table in _tables) table.tricks.last];
+    int seatOf(Trick trick) =>
+        _seats.indexWhere((seat) => seat.id == trick.winnerId);
+
+    if (!_isTeamGame) {
+      final winner = seatOf(results.single);
+      _lastRoundPoints = results.single.points;
+      _roundWinner = winner;
+      _endRound(isDecided: _seats[winner].score >= targetScore);
+      return;
+    }
+
+    _roundTeamPoints = [0, 0];
+    for (final trick in results) {
+      _roundTeamPoints[_seats[seatOf(trick)].teamId!] += trick.points;
+    }
+    _teamScores = [
+      for (final team in const [0, 1])
+        _teamScores[team] + _roundTeamPoints[team],
+    ];
+    _lastRoundPoints = _roundTeamPoints[0] + _roundTeamPoints[1];
+    // The best win of the better team deals next; after a tie the dealer stays.
+    final [a, b] = _roundTeamPoints;
+    final wins = [
+      for (final trick in results)
+        if (a != b && _seats[seatOf(trick)].teamId == (a > b ? 0 : 1)) trick,
+    ]..sort((a, b) => b.points - a.points);
+    _roundWinner = wins.isEmpty ? _dealer : seatOf(wins.first);
+
+    final [scoreA, scoreB] = _teamScores;
+    final isTied = scoreA == scoreB;
+    final hasReached = math.max(scoreA, scoreB) >= targetScore;
+    if (!isTied) _matchWinnerTeam = scoreA > scoreB ? 0 : 1;
+    _endRound(isDecided: !isTied && (hasReached || _suddenDeath));
+    if (isTied && hasReached) _suddenDeath = true;
+  }
+
+  void _endRound({required bool isDecided}) {
+    _phase = isDecided ? RoomPhase.matchOver : RoomPhase.roundOver;
+    if (isDecided) {
+      _matchWinner = _roundWinner;
+    } else {
+      _matchWinnerTeam = null;
+    }
+  }
+
+  void _nextStep(Duration delay, void Function() step) {
+    _deckTimer?.cancel();
+    _deckTimer = Timer(delay, () {
+      step();
+      _publish();
+    });
+  }
+
+  // The player's own moves.
 
   @override
   Future<void> cutDeck(int? cutCount) async {
-    if (_phase != 'CUT_DECK' || _cutterId != _humanId) {
-      throw StateError('It is not your turn to cut the deck.');
-    }
-    if (cutCount != null && (cutCount < 1 || cutCount >= _deck.length)) {
-      throw ArgumentError.value(cutCount, 'cutCount', 'Invalid packet size.');
-    }
-    _completeCut(cutCount);
-  }
-
-  void _completeCut(int? count) {
-    _phaseTimer?.cancel();
-    _cutCount = count;
-    _phase = 'CUTTING_DECK';
-    _cutEndsAt = DateTime.now().add(const Duration(milliseconds: 850));
+    _require(_phase == RoomPhase.cutDeck && _cutter == _me);
+    _require(cutCount == null || (cutCount > 0 && cutCount < _deck.length));
+    _cut(cutCount);
     _publish();
-    _schedule(const Duration(milliseconds: 850), () {
-      _cutEndsAt = null;
-      if (_cutCount == null) {
-        _beginDeal();
-      } else {
-        _phase = 'REASSEMBLE_DECK';
-        _publish();
-        if (_shufflerId != _humanId) {
-          _schedule(const Duration(milliseconds: 900), _completeReassembly);
-        }
-      }
-    });
   }
 
   @override
   Future<void> reassembleDeck() async {
-    if (_phase != 'REASSEMBLE_DECK' || _shufflerId != _humanId) {
-      throw StateError('It is not your turn to reassemble the deck.');
-    }
-    _completeReassembly();
-  }
-
-  void _completeReassembly() {
-    if (_phase != 'REASSEMBLE_DECK') return;
-    final cut = _cutCount;
-    if (cut == null || cut < 1 || cut >= _deck.length) return;
-    final liftedPacket = _deck.take(cut).toList();
-    final remainingPacket = _deck.skip(cut).toList();
-    _deck
-      ..clear()
-      ..addAll(remainingPacket)
-      ..addAll(liftedPacket);
-    _phase = 'REASSEMBLING_DECK';
-    _reassemblyEndsAt = DateTime.now().add(const Duration(milliseconds: 900));
+    _require(_phase == RoomPhase.reassembleDeck && _dealer == _me);
+    _join();
     _publish();
-    _schedule(const Duration(milliseconds: 900), () {
-      _reassemblyEndsAt = null;
-      _cutCount = null;
-      _beginDeal();
-    });
   }
 
   @override
   Future<void> playCard(String cardId, {String? boardId}) async {
-    if (_phase != 'TRICK_PLAY' || _turnPlayerId != _humanId) {
-      throw StateError('It is not your turn.');
-    }
-    if (_turnReadyAt != null) {
-      throw StateError('Wait for the card to reach the middle.');
-    }
-    final player = _players.first;
-    final cardIndex = player.hand.indexWhere((held) => held['id'] == cardId);
-    if (cardIndex < 0) throw StateError('That card is no longer in your hand.');
-    final card = player.hand[cardIndex];
-    final legal = _legalCards(player);
-    if (!legal.any((candidate) => candidate['id'] == cardId)) {
-      throw StateError('Follow the suit that was led.');
-    }
-    _playCardFor(player, card);
-  }
-
-  void _playCardFor(_LocalPlayer player, Map<String, dynamic> card) {
-    if (_phase != 'TRICK_PLAY' || _turnPlayerId != player.id) return;
-    player.hand.removeWhere((held) => held['id'] == card['id']);
-    _currentTrick.add({
-      'playerId': player.id,
-      'playerName': player.name,
-      'card': Map<String, dynamic>.from(card),
-    });
-
-    if (_currentTrick.length == _players.length) {
-      _completeTrick();
-      return;
-    }
-    _turnPlayerId = _playerAfter(player.id).id;
-    _turnReadyAt = DateTime.now().add(_flightDuration);
-    _turnEndsAt = _turnReadyAt!.add(const Duration(seconds: 12));
-    _publish();
-    _schedule(_flightDuration, _finishCardFlight);
-  }
-
-  void _finishCardFlight() {
-    if (_phase != 'TRICK_PLAY') return;
-    _turnReadyAt = null;
-    _turnEndsAt = DateTime.now().add(const Duration(seconds: 12));
-    _publish();
-    if (_turnPlayerId != _humanId) {
-      _schedule(const Duration(milliseconds: 320), _playAiTurn);
-    }
-  }
-
-  void _playAiTurn() {
-    if (_phase != 'TRICK_PLAY' ||
-        _turnPlayerId == null ||
-        _turnPlayerId == _humanId ||
-        _turnReadyAt != null) {
-      return;
-    }
-    final player = _players.firstWhere(
-      (candidate) => candidate.id == _turnPlayerId,
+    final table = _tables
+        .where((table) => table.order.contains(_me))
+        .firstOrNull;
+    _require(
+      _phase == RoomPhase.trickPlay &&
+          table != null &&
+          table.phase == 'TRICK_PLAY' &&
+          table.readyAt == null &&
+          table.turn == _me,
     );
-    final legal = _legalCards(player);
-    if (legal.isEmpty) return;
-    _playCardFor(player, _chooseAiCard(player, legal));
-  }
-
-  List<Map<String, dynamic>> _legalCards(_LocalPlayer player) {
-    if (_currentTrick.isEmpty) return player.hand;
-    final ledSuit = _currentTrick.first['card']['suit'];
-    final matching = player.hand
-        .where((card) => card['suit'] == ledSuit)
-        .toList();
-    return matching.isEmpty ? player.hand : matching;
-  }
-
-  Map<String, dynamic> _chooseAiCard(
-    _LocalPlayer player,
-    List<Map<String, dynamic>> legal,
-  ) {
-    if (_aiDifficulty == 'CASUAL') return legal[_random.nextInt(legal.length)];
-    final options = _aiDifficulty == 'DRY_6_MASTER' && _trickNumber < 5
-        ? legal.where((card) => (card['rank'] as int) > 7).toList()
-        : legal;
-    final playable = options.isEmpty ? legal : options;
-    if (_currentTrick.isEmpty) {
-      if (_trickNumber == 5) {
-        final score = _scoringMode == 'TEAM_2V2'
-            ? _teamScores[player.teamId ?? 0]
-            : player.score;
-        final needed = _targetScore - score;
-        final preferredRank = needed >= 3
-            ? 6
-            : needed >= 2
-            ? 7
-            : null;
-        if (preferredRank != null) {
-          final preferred = playable.where(
-            (card) => card['rank'] == preferredRank,
-          );
-          if (preferred.isNotEmpty) return preferred.first;
-        }
-      }
-      return _lowest(playable);
-    }
-    final ledSuit = _currentTrick.first['card']['suit'];
-    final ledRank = _currentTrick.first['card']['rank'] as int;
-    final winning = playable
-        .where(
-          (card) => card['suit'] == ledSuit && (card['rank'] as int) > ledRank,
-        )
-        .toList();
-    if (winning.isEmpty) return _lowest(playable);
-    if (_trickNumber == 5) {
-      winning.sort((a, b) {
-        final pointDiff =
-            _scoreForRank(b['rank'] as int) - _scoreForRank(a['rank'] as int);
-        return pointDiff != 0
-            ? pointDiff
-            : (a['rank'] as int) - (b['rank'] as int);
-      });
-      return winning.first;
-    }
-    return _lowest(winning);
-  }
-
-  Map<String, dynamic> _lowest(List<Map<String, dynamic>> cards) =>
-      cards.reduce((a, b) => (a['rank'] as int) <= (b['rank'] as int) ? a : b);
-
-  void _completeTrick() {
-    final ledSuit = _currentTrick.first['card']['suit'];
-    final eligible = _currentTrick
-        .where((play) => play['card']['suit'] == ledSuit)
-        .toList();
-    eligible.sort(
-      (a, b) => (a['card']['rank'] as int).compareTo(b['card']['rank'] as int),
-    );
-    final winningPlay = eligible.last;
-    final winner = _players.firstWhere(
-      (player) => player.id == winningPlay['playerId'],
-    );
-    var points = 0;
-    var chainBonus = 0;
-    String? comboName;
-    if (_trickNumber == 5) {
-      points = _scoreForRank(winningPlay['card']['rank'] as int);
-      final trickFour = _trickResults.where(
-        (result) => result['trickNumber'] == 4,
-      );
-      if (trickFour.isNotEmpty) {
-        final fourth = trickFour.first;
-        final fourthRank = fourth['winningCard']['rank'] as int;
-        final fifthRank = winningPlay['card']['rank'] as int;
-        final sameSide = _scoringMode == 'TEAM_2V2'
-            ? fourth['winnerTeamId'] == winner.teamId
-            : fourth['winnerId'] == winner.id;
-        if (sameSide &&
-            (fourthRank == 6 || fourthRank == 7) &&
-            (fifthRank == 6 || fifthRank == 7)) {
-          chainBonus = _scoreForRank(fourthRank);
-          points += chainBonus;
-          comboName = fourthRank == fifthRank
-              ? 'Double $fourthRank'
-              : '$fourthRank-to-$fifthRank';
-        }
-      }
-    }
-    final winnerTeamId = winner.teamId;
-    final result = <String, dynamic>{
-      'trickNumber': _trickNumber,
-      'winnerId': winner.id,
-      'winnerName': winner.name,
-      'winnerTeamId': winnerTeamId,
-      'winningCard': Map<String, dynamic>.from(winningPlay['card'] as Map),
-      'points': points,
-      'chainBonus': chainBonus,
-      'comboName': comboName,
-      'plays': _currentTrick
-          .map(
-            (play) => {
-              ...play,
-              'card': Map<String, dynamic>.from(play['card'] as Map),
-            },
-          )
-          .toList(),
-    };
-    _trickResults.add(result);
-    _pendingTrickWinnerSeat = winner.seatIndex;
-    _phase = 'TRICK_RESOLVING';
-    _turnPlayerId = null;
-    _turnReadyAt = null;
-    _turnEndsAt = null;
-
-    if (_trickNumber == 5) {
-      if (_scoringMode == 'TEAM_2V2') {
-        _teamScores[winner.teamId ?? 0] += points;
-      } else {
-        winner.score += points;
-      }
-      _lastRoundPoints = points;
-      _roundWinnerId = winner.id;
-    }
+    final card = legalCards(
+      _seats[_me].hand,
+      table!.plays,
+    ).where((card) => card.id == cardId).firstOrNull;
+    _require(card != null, 'Play a card in the suit that was led.');
+    _play(table, _seats[_me], card!);
     _publish();
-    // Each card gets its full two-second flight, then the result stays visible.
-    _schedule(_flightDuration + _resolutionDuration, _resolveTrick);
   }
-
-  void _resolveTrick() {
-    if (_phase != 'TRICK_RESOLVING') return;
-    final winnerSeat = _pendingTrickWinnerSeat;
-    if (winnerSeat == null) return;
-    final winner = _players[winnerSeat];
-    _pendingTrickWinnerSeat = null;
-    if (_trickNumber == 5) {
-      final winnerScore = _scoringMode == 'TEAM_2V2'
-          ? _teamScores[winner.teamId ?? 0]
-          : winner.score;
-      if (winnerScore >= _targetScore) {
-        _phase = 'MATCH_OVER';
-        _matchWinnerId = winner.id;
-      } else {
-        _phase = 'ROUND_OVER';
-        _leadPlayerId = winner.id;
-      }
-      _turnPlayerId = null;
-      _currentTrick.clear();
-    } else {
-      _trickNumber += 1;
-      _phase = 'TRICK_PLAY';
-      _leadPlayerId = winner.id;
-      _turnPlayerId = winner.id;
-      _turnReadyAt = null;
-      _turnEndsAt = DateTime.now().add(const Duration(seconds: 12));
-      _currentTrick.clear();
-    }
-    _publish();
-    if (_phase == 'TRICK_PLAY' && _turnPlayerId != _humanId) {
-      _schedule(const Duration(milliseconds: 320), _playAiTurn);
-    }
-  }
-
-  int _scoreForRank(int rank) => rank == 6
-      ? 3
-      : rank == 7
-      ? 2
-      : 1;
 
   @override
   Future<void> startNextRound() async {
-    if (_phase != 'ROUND_OVER') throw StateError('The round is still in play.');
-    final nextDealer = _roundWinnerId;
-    if (nextDealer == null) throw StateError('The round winner is missing.');
-    _roundNumber += 1;
+    _require(_phase == RoomPhase.roundOver);
     _redealCount = 0;
-    _prepareShuffle(nextDealer, _playerAfter(nextDealer).id);
-  }
-
-  void _prepareShuffle(String dealerId, String cutterId) {
-    _phaseTimer?.cancel();
-    _roundStarterId = dealerId;
-    _shufflerId = dealerId;
-    _cutterId = cutterId;
-    _cutCount = null;
-    _deck
-      ..clear()
-      ..addAll(_createDeck());
-    for (final player in _players) {
-      player.hand.clear();
-    }
-    _currentTrick.clear();
-    _trickResults.clear();
-    _dealQueue.clear();
-    _dealIndex = 0;
-    _dealSequenceNumber = 0;
-    _dealFinalizing = false;
-    _lastDealtPlayerId = null;
-    _lastDealtBatchSize = null;
-    _turnPlayerId = null;
-    _leadPlayerId = null;
-    _turnReadyAt = null;
-    _turnEndsAt = null;
-    _roundWinnerId = null;
-    _lastRoundPoints = 0;
-    _phase = 'SHUFFLING';
-    _shuffleEndsAt = DateTime.now().add(const Duration(seconds: 10));
-    _publish();
-    _schedule(const Duration(seconds: 10), _finishShuffle);
-  }
-
-  List<Map<String, dynamic>> _createDeck() {
-    final cards = <Map<String, dynamic>>[];
-    for (final suit in _suits) {
-      for (final rank in _ranks) {
-        if (suit == 'SPADES' && rank == 14 && !_includeAceOfSpades) continue;
-        cards.add({'id': '${rank}_$suit', 'suit': suit, 'rank': rank});
-      }
-    }
-    for (var index = cards.length - 1; index > 0; index--) {
-      final swapIndex = _random.nextInt(index + 1);
-      final card = cards[index];
-      cards[index] = cards[swapIndex];
-      cards[swapIndex] = card;
-    }
-    return cards;
-  }
-
-  void _finishShuffle() {
-    if (_phase != 'SHUFFLING') return;
-    _shuffleEndsAt = null;
-    _phase = 'CUT_DECK';
-    _publish();
-    if (_cutterId != _humanId) {
-      _schedule(const Duration(milliseconds: 900), () {
-        final noCut = _random.nextInt(5) == 0;
-        _completeCut(noCut ? null : 1 + _random.nextInt(_deck.length - 1));
-      });
-    }
-  }
-
-  void _beginDeal() {
-    final dealerIndex = _players.indexWhere(
-      (player) => player.id == _roundStarterId,
-    );
-    if (dealerIndex < 0) return;
-    for (final player in _players) {
-      player.hand.clear();
-    }
-    _dealQueue.clear();
-    final clockwisePlayers = <_LocalPlayer>[];
-    for (var offset = 1; offset <= _players.length; offset++) {
-      clockwisePlayers.add(
-        _players[(dealerIndex - offset + _players.length) % _players.length],
-      );
-    }
-    for (final count in [3, 2]) {
-      for (final player in clockwisePlayers) {
-        _dealQueue.add(_DealBatch(player.id, count));
-      }
-    }
-    _phase = 'DEALING_CARDS';
-    _dealIndex = 0;
-    _dealSequenceNumber = 0;
-    _dealFinalizing = false;
-    _dealEndsAt = DateTime.now().add(const Duration(milliseconds: 350));
-    _lastDealtBatchSize = null;
-    _lastDealtPlayerId = null;
-    _currentTrick.clear();
-    _trickResults.clear();
-    _publish();
-    _schedule(const Duration(milliseconds: 350), _dealNextBatch);
-  }
-
-  void _dealNextBatch() {
-    if (_phase != 'DEALING_CARDS') return;
-    _dealEndsAt = null;
-    if (_dealFinalizing) {
-      _finishDeal();
-      return;
-    }
-    if (_dealIndex >= _dealQueue.length) return;
-    final batch = _dealQueue[_dealIndex];
-    final player = _players.firstWhere(
-      (candidate) => candidate.id == batch.playerId,
-    );
-    player.hand.addAll(_deck.take(batch.count));
-    _deck.removeRange(0, batch.count);
-    _dealIndex += 1;
-    _dealSequenceNumber += 1;
-    _lastDealtPlayerId = player.id;
-    _lastDealtBatchSize = batch.count;
-    if (_dealIndex == _dealQueue.length) {
-      final invalid = _players.any(
-        (candidate) =>
-            candidate.hand.length != 5 ||
-            candidate.hand.every((card) => (card['rank'] as int) <= 10) ||
-            candidate.hand.every(
-              (card) => card['suit'] == candidate.hand.first['suit'],
-            ),
-      );
-      if (invalid) {
-        _redealCount += 1;
-        final nextCutter = _playerAfter(_roundStarterId);
-        _prepareShuffle(_roundStarterId, nextCutter.id);
-        return;
-      }
-      for (final handOwner in _players) {
-        handOwner.hand.sort((a, b) {
-          final suitOrder = _suits
-              .indexOf(a['suit'] as String)
-              .compareTo(_suits.indexOf(b['suit'] as String));
-          return suitOrder != 0
-              ? suitOrder
-              : (a['rank'] as int).compareTo(b['rank'] as int);
-        });
-      }
-      _dealFinalizing = true;
-      _dealEndsAt = DateTime.now().add(const Duration(milliseconds: 650));
-      _publish();
-      _schedule(const Duration(milliseconds: 650), _dealNextBatch);
-      return;
-    }
-    _dealEndsAt = DateTime.now().add(const Duration(milliseconds: 850));
-    _publish();
-    _schedule(const Duration(milliseconds: 850), _dealNextBatch);
-  }
-
-  void _finishDeal() {
-    final dealerIndex = _players.indexWhere(
-      (player) => player.id == _roundStarterId,
-    );
-    if (dealerIndex < 0) return;
-    final openingLeader =
-        _players[(dealerIndex - 1 + _players.length) % _players.length];
-    _phase = 'TRICK_PLAY';
-    _trickNumber = 1;
-    _leadPlayerId = openingLeader.id;
-    _turnPlayerId = openingLeader.id;
-    _turnReadyAt = null;
-    _turnEndsAt = DateTime.now().add(const Duration(seconds: 12));
-    _dealFinalizing = false;
-    _dealEndsAt = null;
-    _publish();
-    if (openingLeader.id != _humanId) {
-      _schedule(const Duration(milliseconds: 450), _playAiTurn);
-    }
-  }
-
-  _LocalPlayer _playerAfter(String playerId) {
-    final index = _players.indexWhere((player) => player.id == playerId);
-    return _players[(index - 1 + _players.length) % _players.length];
-  }
-
-  Map<String, dynamic> _view() {
-    return {
-      'roomCode': _roomCode,
-      'hostId': _humanId,
-      'targetScore': _targetScore,
-      'gameMode': 'AI',
-      'localGame': true,
-      'aiDifficulty': _aiDifficulty,
-      'includeAceOfSpades': _includeAceOfSpades,
-      'scoringMode': _scoringMode,
-      'maxPlayers': _maxPlayers,
-      'phase': _phase,
-      'shufflerId': _shufflerId,
-      'cutterId': _cutterId,
-      'cutCount': _cutCount,
-      'shuffleEndsAt': _shuffleEndsAt?.millisecondsSinceEpoch,
-      'cutEndsAt': _cutEndsAt?.millisecondsSinceEpoch,
-      'reassemblyEndsAt': _reassemblyEndsAt?.millisecondsSinceEpoch,
-      'dealIndex': _dealIndex,
-      'dealTotal': _dealQueue.length,
-      'dealFinalizing': _dealFinalizing,
-      'dealSequenceNumber': _dealSequenceNumber,
-      'lastDealtPlayerId': _lastDealtPlayerId,
-      'lastDealtBatchSize': _lastDealtBatchSize,
-      'players': _players.map((player) {
-        final teamScore = player.teamId == null
-            ? player.score
-            : _teamScores[player.teamId!];
-        return {
-          'id': player.id,
-          'name': player.name,
-          'connected': true,
-          'score': teamScore,
-          'seatIndex': player.seatIndex,
-          'teamId': player.teamId,
-          'cardCount': player.hand.length,
-          'hand': player.id == _humanId
-              ? player.hand.map(Map<String, dynamic>.from).toList()
-              : null,
-        };
-      }).toList(),
-      'myPlayerId': _humanId,
-      'roundNumber': _roundNumber,
-      'trickNumber': _trickNumber,
-      'leadPlayerId': _leadPlayerId,
-      'turnPlayerId': _turnPlayerId,
-      'turnReadyAt': _turnReadyAt?.millisecondsSinceEpoch,
-      'turnEndsAt': _turnEndsAt?.millisecondsSinceEpoch,
-      'currentTrick': _currentTrick
-          .map(
-            (play) => {
-              ...play,
-              'card': Map<String, dynamic>.from(play['card'] as Map),
-            },
-          )
-          .toList(),
-      'trickResults': _trickResults
-          .map(
-            (result) => {
-              ...result,
-              'winningCard': Map<String, dynamic>.from(
-                result['winningCard'] as Map,
-              ),
-              'plays': (result['plays'] as List)
-                  .map(
-                    (play) => {
-                      ...Map<String, dynamic>.from(play as Map),
-                      'card': Map<String, dynamic>.from(play['card'] as Map),
-                    },
-                  )
-                  .toList(),
-            },
-          )
-          .toList(),
-      'lastRoundPoints': _lastRoundPoints,
-      'matchWinnerId': _matchWinnerId,
-      'matchWinnerTeam': null,
-      'teamScores': List<int>.from(_teamScores),
-      'boards': null,
-      'roundTeamPoints': [0, 0],
-      'suddenDeath': _suddenDeath,
-      'roundWinnerId': _roundWinnerId,
-      'redealCount': _redealCount,
-    };
-  }
-
-  void _publish() {
-    if (!_disposed && !_stateController.isClosed) {
-      _stateController.add(_view());
-    }
-  }
-
-  void _schedule(Duration duration, void Function() callback) {
-    _phaseTimer?.cancel();
-    _phaseTimer = Timer(duration, () {
-      _phaseTimer = null;
-      if (!_disposed) callback();
-    });
+    _roundTeamPoints = [0, 0];
+    _shuffle(dealer: _roundWinner!);
   }
 
   @override
-  Future<void> dispose() async {
-    _disposed = true;
-    _phaseTimer?.cancel();
-    _clockTimer?.cancel();
-    if (!_stateController.isClosed) await _stateController.close();
-    if (!_roomClosedController.isClosed) await _roomClosedController.close();
+  Future<void> rematch() async {
+    _require(_phase == RoomPhase.matchOver);
+    for (final seat in _seats) {
+      seat
+        ..score = 0
+        ..roundsWon = 0
+        ..dry6 = 0
+        ..dry7 = 0
+        ..chains = 0
+        ..bestRound = 0;
+    }
+    _matchStartedAt = GameClock.now();
+    _roundNumber = 0;
+    _redealCount = 0;
+    _lastRoundPoints = 0;
+    _matchWinner = null;
+    _matchWinnerTeam = null;
+    _suddenDeath = false;
+    _teamScores = [0, 0];
+    _roundTeamPoints = [0, 0];
+    _shuffle(dealer: _roundWinner!);
   }
-}
 
-class _LocalPlayer {
-  _LocalPlayer({
-    required this.id,
-    required this.name,
-    required this.seatIndex,
-    required this.teamId,
-  });
+  @override
+  Future<void> leaveRoom() async {
+    _deckTimer?.cancel();
+    for (final table in _tables) {
+      table.timer?.cancel();
+    }
+    _room.value = null;
+  }
 
-  final String id;
-  final String name;
-  final int seatIndex;
-  final int? teamId;
-  final List<Map<String, dynamic>> hand = [];
-  int score = 0;
-}
+  @override
+  Future<void> closeRoom() => leaveRoom();
 
-class _DealBatch {
-  const _DealBatch(this.playerId, this.count);
+  // A table against the AI has no lobby, so these are never needed.
+  @override
+  Future<void> chooseSeat(int seatIndex) async {}
+  @override
+  Future<void> setScoringMode(String scoringMode) async {}
+  @override
+  Future<void> startRoom() async {}
 
-  final String playerId;
-  final int count;
+  void _require(bool allowed, [String reason = 'That move is not open now.']) {
+    if (!allowed) throw GameServerException(reason, code: 'NOT_ALLOWED');
+  }
+
+  // What the match screen sees.
+
+  void _publish() {
+    final single = _isTeamGame ? null : _tables.firstOrNull;
+    final isPlaying = _phase == RoomPhase.trickPlay;
+    final lastPacket = _phase == RoomPhase.dealing && _dealt > 0
+        ? _packets[_dealt - 1]
+        : null;
+    _room.value = Room.fromJson({
+      'localGame': true,
+      'gameMode': 'AI',
+      'hostId': _seats[_me].id,
+      'myPlayerId': _seats[_me].id,
+      'phase': isPlaying && single?.phase == 'TRICK_RESOLVING'
+          ? RoomPhase.trickResolving.code
+          : _phase.code,
+      'scoringMode': _isTeamGame ? 'TEAM_2V2' : 'INDIVIDUAL',
+      'maxPlayers': _seats.length,
+      'targetScore': targetScore,
+      'includeAceOfSpades': includeAceOfSpades,
+      'roundNumber': _roundNumber,
+      'roundWinnerId': _idOf(_roundWinner),
+      'lastRoundPoints': _lastRoundPoints,
+      'matchWinnerId': _idOf(_matchWinner),
+      'matchWinnerTeam': _matchWinnerTeam,
+      'suddenDeath': _suddenDeath,
+      'teamScores': _teamScores,
+      'roundTeamPoints': _roundTeamPoints,
+      'redealCount': _redealCount,
+      'shufflerId': _idOf(_dealer),
+      'cutterId': _idOf(_cutter),
+      'cutCount': _cutCount,
+      'shuffleEndsAt': _shuffleEndsAt,
+      'dealIndex': _dealt,
+      'dealTotal': _packets.length,
+      'dealFinalizing': _dealFinalizing,
+      'dealSequenceNumber': _dealt,
+      'lastDealtPlayerId': _idOf(lastPacket?.seat),
+      'lastDealtBatchSize': lastPacket?.cards,
+      'players': [
+        for (final seat in _seats)
+          {
+            'id': seat.id,
+            'name': seat.name,
+            'seatIndex': seat.index,
+            'teamId': seat.teamId,
+            'connected': true,
+            'score': seat.score,
+            'cardCount': seat.hand.length,
+            'hand': seat.isAi
+                ? null
+                : [for (final card in seat.hand) card.toJson()],
+          },
+      ],
+      if (single != null) ...{
+        'trickNumber': single.trickNumber,
+        'turnPlayerId': isPlaying ? _idOf(single.turn) : null,
+        'turnReadyAt': single.readyAt,
+        'currentTrick': _plays(single),
+        'trickResults': _tricks(single),
+      },
+      if (_isTeamGame && _tables.isNotEmpty)
+        'boards': {
+          for (final table in _tables)
+            table.boardId: {
+              'boardId': table.boardId,
+              'playerIds': [
+                for (final seat in table.order.reversed) _idOf(seat),
+              ],
+              'phase': table.phase,
+              'currentTurnPlayerId': _idOf(table.turn),
+              'trickNumber': table.trickNumber,
+              'turnReadyAt': table.readyAt,
+              'currentTrick': _plays(table),
+              'roundTricks': _tricks(table),
+            },
+        },
+      if (_phase == RoomPhase.matchOver) ...{
+        'rematch': {
+          'votes': const <String>[],
+          'needed': [_seats[_me].id],
+        },
+        'matchReport': {
+          'rounds': _roundNumber,
+          'durationSeconds': (GameClock.now() - _matchStartedAt) ~/ 1000,
+          'players': [
+            for (final seat in _seats)
+              {
+                'playerId': seat.id,
+                'name': seat.name,
+                'roundsWon': seat.roundsWon,
+                'dry6': seat.dry6,
+                'dry7': seat.dry7,
+                'chains': seat.chains,
+                'bestRound': seat.bestRound,
+              },
+          ],
+        },
+      },
+    });
+  }
+
+  String? _idOf(int? seat) => seat == null ? null : _seats[seat].id;
+  List<Json> _plays(_Table table) => [
+    for (final play in table.plays) play.toJson(),
+  ];
+  List<Json> _tricks(_Table table) => [
+    for (final trick in table.tricks) trick.toJson(),
+  ];
 }

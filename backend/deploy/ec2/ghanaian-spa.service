@@ -10,6 +10,10 @@ Group=spa-game
 WorkingDirectory=/opt/ghanaian-spa/backend
 EnvironmentFile=/etc/ghanaian-spa-game.env
 ExecStart=/usr/bin/node /opt/ghanaian-spa/backend/dist/server.js
+# Creates /var/lib/ghanaian-spa, the only folder the server may write to.
+# Player records (wins, XP, achievements) are saved there and survive updates.
+StateDirectory=ghanaian-spa
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

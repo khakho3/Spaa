@@ -13,35 +13,43 @@ import 'home_screen.dart';
 
 const _onboardingCompleteKey = 'spa_onboarding_complete';
 
+/// The way in: onboarding, then an account, then the home screen. It stays at the
+/// bottom of the stack so that signing in or out always lands on the right one.
 class AppEntryGate extends StatefulWidget {
-  const AppEntryGate({super.key});
+  const AppEntryGate({this.hasCompletedOnboarding, super.key});
+
+  /// Null to look it up on this phone.
+  final bool? hasCompletedOnboarding;
+
+  /// Leaves whatever is open and lets a guest choose an account.
+  static void openSignIn(BuildContext context) =>
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const AppEntryGate(hasCompletedOnboarding: true),
+        ),
+        (_) => false,
+      );
 
   @override
   State<AppEntryGate> createState() => _AppEntryGateState();
 }
 
 class _AppEntryGateState extends State<AppEntryGate> {
-  bool? _hasCompletedOnboarding;
-  StreamSubscription? _authSubscription;
+  late bool? _hasCompletedOnboarding = widget.hasCompletedOnboarding;
+  String? _userId = SpaAuthService.userId;
+  StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
-    _loadOnboardingStatus();
-    _authSubscription = SpaAuthService.authStateChanges?.listen((state) {
-      if (!mounted) return;
-      if (state.event != AuthChangeEvent.signedIn &&
-          state.event != AuthChangeEvent.signedOut) {
-        return;
-      }
-      setState(() {});
-      if (state.event == AuthChangeEvent.signedIn) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            Navigator.of(context).popUntil((route) => route.isFirst);
-          }
-        });
-      }
+    if (_hasCompletedOnboarding == null) _loadOnboardingStatus();
+    _authSubscription = SpaAuthService.authStateChanges?.listen((_) {
+      // Renewed sessions report here too, and must not close an open match.
+      if (!mounted || _userId == SpaAuthService.userId) return;
+      setState(() => _userId = SpaAuthService.userId);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      });
     });
   }
 
@@ -63,7 +71,7 @@ class _AppEntryGateState extends State<AppEntryGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (SpaAuthService.isSignedIn) return const HomeScreen();
+    if (SpaAuthService.isSignedIn) return HomeScreen(key: ValueKey(_userId));
 
     if (_hasCompletedOnboarding == null) {
       return const Scaffold(
@@ -290,7 +298,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const AccountChoiceScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => const AppEntryGate(hasCompletedOnboarding: true),
+      ),
     );
   }
 
@@ -503,7 +513,7 @@ class AccountChoiceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 9),
                   Text(
-                    'Sign in or create an account to keep your player identity. You can also explore as a guest.',
+                    'Sign in to play with friends and keep your wins. Guests can play the AI on this phone.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
@@ -533,7 +543,7 @@ class AccountChoiceScreen extends StatelessWidget {
                   Text(
                     SpaAuthService.isConfigured
                         ? 'Use an email you can access to keep your player profile.'
-                        : 'Connect the Supabase project to enable accounts. Guest mode opens a preview.',
+                        : 'Connect the Supabase project to enable accounts. Guests can still play the AI.',
                     textAlign: TextAlign.center,
                     style: Theme.of(
                       context,

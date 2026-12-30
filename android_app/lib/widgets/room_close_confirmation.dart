@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import 'spa_setup_widgets.dart';
 
@@ -86,8 +87,19 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
 
       return Semantics(
         label: 'Slide left for No or right for Yes',
+        // A screen reader cannot slide, so it offers the two answers by name.
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'No'): () =>
+              widget.onSelected(false),
+          const CustomSemanticsAction(label: 'Yes'): () =>
+              widget.onSelected(true),
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          // Staying is always safe, so a tap is enough. Yes needs the slide.
+          onTapUp: (details) {
+            if (details.localPosition.dx < travel) widget.onSelected(false);
+          },
           onHorizontalDragStart: (_) => setState(() => _dragging = true),
           onHorizontalDragUpdate: (details) {
             if (travel <= 0) return;

@@ -7,3 +7,6 @@ next-env.d.ts.tmp
 
 # Local Netlify folder
 .netlify
+
+# Local Vercel folder
+.vercel

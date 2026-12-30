@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../effects/card_art.dart';
+import '../game/ai.dart';
+import '../game/room.dart' show Suit;
 import '../services/game_server_service.dart';
-import '../theme/spa_theme.dart';
+import '../services/local_ai_game_service.dart';
 import '../widgets/spa_setup_widgets.dart';
 import 'match_room_screen.dart';
 
@@ -11,7 +14,10 @@ const _quickGold = spaSetupGold;
 const _quickMuted = spaSetupMuted;
 
 class QuickMatchScreen extends StatefulWidget {
-  const QuickMatchScreen({super.key});
+  const QuickMatchScreen({required this.server, super.key});
+
+  /// Null for a guest, whose matches stay on this phone.
+  final GameServerService? server;
 
   @override
   State<QuickMatchScreen> createState() => _QuickMatchScreenState();
@@ -21,7 +27,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
   final _targetScoreController = TextEditingController(text: '10');
   int _playerCount = 3;
   String _scoringMode = 'INDIVIDUAL';
-  String _difficulty = 'STREET_PRO';
+  AiDifficulty _difficulty = AiDifficulty.streetPro;
   bool _includeAceOfSpades = false;
   bool _isStarting = false;
 
@@ -89,38 +95,53 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
       return;
     }
 
+    final server = widget.server;
+    if (server == null) {
+      _playOffline();
+      return;
+    }
     setState(() => _isStarting = true);
-    final gameSession = GameServerService();
     try {
-      await gameSession.connect();
-      final response = await gameSession.quickMatchAgainstAi(
+      // The home screen opens the table as soon as the server has set it.
+      await server.quickMatchAgainstAi(
         targetScore,
         playerCount: _playerCount,
         scoringMode: _playerCount == 4 ? _scoringMode : 'INDIVIDUAL',
-        aiDifficulty: _difficulty,
+        aiDifficulty: _difficulty.code,
         includeAceOfSpades: _includeAceOfSpades,
       );
-      if (!mounted) {
-        await gameSession.dispose();
-        return;
-      }
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => MatchRoomScreen(
-            gameServer: gameSession,
-            initialState: Map<String, dynamic>.from(response['state'] as Map),
+    } on GameServerException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: 'Play offline',
+            onPressed: _playOffline,
           ),
         ),
       );
-    } catch (error) {
-      await gameSession.dispose();
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
       if (mounted) setState(() => _isStarting = false);
     }
+  }
+
+  /// The same match without the server. It earns no XP.
+  void _playOffline() {
+    if (!mounted) return;
+    final session = LocalAiGameService(
+      targetScore: _targetScore,
+      playerCount: _playerCount,
+      isTeamGame: _scoringMode == 'TEAM_2V2',
+      difficulty: _difficulty,
+      includeAceOfSpades: _includeAceOfSpades,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MatchRoomScreen(session: session),
+      ),
+    );
   }
 
   @override
@@ -265,56 +286,46 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: [
-                                        Text(
-                                          'AI SKILL LEVEL',
-                                          style: _eyebrowStyle.copyWith(
-                                            fontSize: 11.5 * uiScale,
-                                          ),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'AI SKILL LEVEL',
+                                              style: _eyebrowStyle.copyWith(
+                                                fontSize: 11.5 * uiScale,
+                                              ),
+                                            ),
+                                            Text(
+                                              widget.server == null
+                                                  ? 'Offline · no XP'
+                                                  : '${_difficulty.xpShare}% XP',
+                                              style: TextStyle(
+                                                color: _quickGold,
+                                                fontSize: 11 * uiScale,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                         SizedBox(height: 8 * widthScale),
                                         Row(
+                                          spacing: 7 * widthScale,
                                           children: [
-                                            Expanded(
-                                              child: _SkillCard(
-                                                title: 'Casual',
-                                                subtitle: 'Random moves',
-                                                selected:
-                                                    _difficulty == 'CASUAL',
-                                                scale: uiScale,
-                                                onTap: () => setState(
-                                                  () => _difficulty = 'CASUAL',
+                                            for (final level
+                                                in AiDifficulty.values)
+                                              Expanded(
+                                                child: _SkillCard(
+                                                  title: level.title,
+                                                  subtitle: level.style,
+                                                  selected:
+                                                      _difficulty == level,
+                                                  scale: uiScale,
+                                                  onTap: () => setState(
+                                                    () => _difficulty = level,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            SizedBox(width: 7 * widthScale),
-                                            Expanded(
-                                              child: _SkillCard(
-                                                title: 'Street Pro',
-                                                subtitle: 'Balanced play',
-                                                selected:
-                                                    _difficulty == 'STREET_PRO',
-                                                scale: uiScale,
-                                                onTap: () => setState(
-                                                  () => _difficulty =
-                                                      'STREET_PRO',
-                                                ),
-                                              ),
-                                            ),
-                                            SizedBox(width: 7 * widthScale),
-                                            Expanded(
-                                              child: _SkillCard(
-                                                title: 'Dry 6 Master',
-                                                subtitle: 'Saves 6s & 7s',
-                                                selected:
-                                                    _difficulty ==
-                                                    'DRY_6_MASTER',
-                                                scale: uiScale,
-                                                onTap: () => setState(
-                                                  () => _difficulty =
-                                                      'DRY_6_MASTER',
-                                                ),
-                                              ),
-                                            ),
                                           ],
                                         ),
                                       ],
@@ -432,23 +443,11 @@ class _QuickMatchHeader extends StatelessWidget {
         ),
         child: Row(
           children: [
-            InkWell(
+            SpaRoundButton(
+              icon: Icons.arrow_back_rounded,
+              label: 'Back',
               onTap: onBack,
-              borderRadius: BorderRadius.circular(24 * scale),
-              child: Container(
-                width: 36 * scale,
-                height: 36 * scale,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF356D59)),
-                ),
-                child: Icon(
-                  Icons.arrow_back_rounded,
-                  color: _quickMuted,
-                  size: 19 * scale,
-                ),
-              ),
+              size: 36 * scale,
             ),
             SizedBox(width: 8 * scale),
             Expanded(
@@ -621,20 +620,27 @@ class _AiTableBanner extends StatelessWidget {
                 children: [
                   Transform.rotate(
                     angle: -0.16,
-                    child: _BannerCard(rank: '6', suit: '\u2660', scale: scale),
+                    child: _BannerCard(
+                      rank: '6',
+                      suit: Suit.spades,
+                      scale: scale,
+                    ),
                   ),
                   Transform.translate(
                     offset: Offset(0, -4 * scale),
                     child: _BannerCard(
                       rank: '7',
-                      suit: '\u2665',
-                      red: true,
+                      suit: Suit.hearts,
                       scale: scale,
                     ),
                   ),
                   Transform.rotate(
                     angle: 0.16,
-                    child: _BannerCard(rank: 'A', suit: '\u2660', scale: scale),
+                    child: _BannerCard(
+                      rank: 'A',
+                      suit: Suit.spades,
+                      scale: scale,
+                    ),
                   ),
                 ],
               ),
@@ -739,17 +745,15 @@ class _BannerCard extends StatelessWidget {
     required this.rank,
     required this.suit,
     required this.scale,
-    this.red = false,
   });
 
   final String rank;
-  final String suit;
+  final Suit suit;
   final double scale;
-  final bool red;
 
   @override
   Widget build(BuildContext context) {
-    final ink = red ? const Color(0xFFC52D36) : const Color(0xFF182A24);
+    final ink = suit.isRed ? const Color(0xFFC52D36) : const Color(0xFF182A24);
     return Container(
       width: 36 * scale,
       height: 52 * scale,
@@ -778,16 +782,10 @@ class _BannerCard extends StatelessWidget {
               height: 0.9,
             ),
           ),
-          Text(
-            suit,
-            style: TextStyle(color: ink, fontSize: 9 * scale, height: 0.9),
-          ),
+          SuitSign(suit, size: 8 * scale, color: ink),
           Expanded(
             child: Center(
-              child: Text(
-                suit,
-                style: TextStyle(color: ink, fontSize: 20 * scale),
-              ),
+              child: SuitSign(suit, size: 16 * scale, color: ink),
             ),
           ),
         ],

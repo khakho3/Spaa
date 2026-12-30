@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../effects/card_art.dart';
+import '../game/room.dart' show Suit;
 import '../theme/spa_theme.dart';
 
 class SpaCardLogo extends StatelessWidget {
@@ -31,8 +33,7 @@ class SpaCardLogo extends StatelessWidget {
                 child: _LogoCard(
                   width: cardWidth,
                   height: cardHeight,
-                  suit: '♠',
-                  red: false,
+                  suit: Suit.spades,
                 ),
               ),
             ),
@@ -44,8 +45,7 @@ class SpaCardLogo extends StatelessWidget {
                 child: _LogoCard(
                   width: cardWidth,
                   height: cardHeight,
-                  suit: '♥',
-                  red: true,
+                  suit: Suit.hearts,
                 ),
               ),
             ),
@@ -54,8 +54,7 @@ class SpaCardLogo extends StatelessWidget {
               child: _LogoCard(
                 width: cardWidth,
                 height: cardHeight,
-                suit: '♦',
-                red: true,
+                suit: Suit.diamonds,
               ),
             ),
           ],
@@ -70,13 +69,11 @@ class _LogoCard extends StatelessWidget {
     required this.width,
     required this.height,
     required this.suit,
-    required this.red,
   });
 
   final double width;
   final double height;
-  final String suit;
-  final bool red;
+  final Suit suit;
 
   @override
   Widget build(BuildContext context) {
@@ -89,17 +86,11 @@ class _LogoCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: const Color(0xFFE8E4D9), width: 0.6),
       ),
-      child: Text(
+      child: SuitSign(
         suit,
-        style: TextStyle(
-          color: red ? const Color(0xFFB6433C) : SpaColors.deepForest,
-          fontSize: sizeFor(width),
-          fontWeight: FontWeight.w900,
-          height: 1,
-        ),
+        size: width * 0.5,
+        color: suit.isRed ? const Color(0xFFB6433C) : SpaColors.deepForest,
       ),
     );
   }
-
-  double sizeFor(double width) => width * 0.55;
 }

@@ -555,7 +555,7 @@ A delay of approximately 1.2 seconds after a trick is proposed so players can se
 
 ### 12.1 Hosting
 
-The backend requires a persistent WebSocket-capable process. AWS EC2 Free plan is selected for the initial Node.js server, with Nginx and HTTPS in front of Socket.IO. The Flutter Android app and the Netlify-hosted Safari client connect to the same public game-server URL. The Free plan is for prototype use and active rooms remain in process memory.
+The backend requires a persistent WebSocket-capable process. AWS EC2 Free plan is selected for the initial Node.js server, with Nginx and HTTPS in front of Socket.IO. The Flutter Android app and the Vercel-hosted Safari client connect to the same public game-server URL. The Free plan is for prototype use and active rooms remain in process memory.
 
 The Flutter Android application may be distributed through Google Play or other approved Android distribution channels.
 

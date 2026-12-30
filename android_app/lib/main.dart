@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'effects/feedback.dart';
 import 'services/spa_auth_service.dart';
 import 'screens/entry_flow_screen.dart';
 import 'theme/spa_theme.dart';
@@ -27,6 +30,7 @@ Future<void> main() async {
     SpaAuthService.configure(Supabase.instance.client);
   }
 
+  unawaited(SpaFeedback.load());
   runApp(const SpaApp());
 }
 

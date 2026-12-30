@@ -41,7 +41,7 @@ These are initial user categories; account, identity, moderation, and support wo
 
 The proposed first release includes player entry, private-room creation and joining, Quick Match against a server-controlled AI, two-player dealing, trick play, score tracking, match completion, real-time synchronization, and reconnection. Public matchmaking and three- and four-player formats remain future scope.
 
-Tournaments, ranked leaderboards, voice chat, spectator mode, and expanded social systems are future possibilities rather than first-release commitments.
+Tournaments, voice chat, spectator mode, and expanded social systems are future possibilities rather than first-release commitments. Player records, ranks, and a leaderboard are built and proposed for the first release; see [11 Decisions](11-decisions.md).
 
 ## 7. Product principles
 

@@ -4,15 +4,18 @@ Flutter client for the Ghanaian Spa multiplayer card game.
 
 ## Current milestone
 
-The app shell and first mobile screens are in place:
+The app plays complete matches, online and offline:
 
 - First-launch welcome screen and three-page onboarding, remembered between launches.
 - Separate login and sign-up forms, connected to Supabase Auth when project configuration is supplied.
 - Email verification deep links and persistent signed-in sessions.
-- Explicit guest preview path into the home screen.
-- Home screen with private-room, room-code, and Quick Match entry points.
+- Guest path into the home screen. Guests play complete matches against the AI on the phone, without an account or a connection.
+- Home screen with private-room, room-code, and Quick Match entry points, the next goal to reach, and a way back into a match in progress.
 - Private-room setup form for player count and target score.
 - Room-code entry with five-character input formatting and validation.
+- Match screen with a ten-second shuffle, motion blur, particles, sound, and vibration. It follows the phone's "remove animations" setting.
+- Match summary with XP and rematch, a leaderboard, and a profile with rank and achievements.
+- Phones stay upright; tablets rotate.
 - Shared visual theme using forest green, cream, and gold.
 - A playing-card fan logo and supplied card photos in the welcome, account-entry, and onboarding screens.
 
@@ -48,30 +51,31 @@ flutter pub get
 flutter run
 ```
 
+## Tests
+
+```powershell
+flutter analyze
+flutter test
+```
+
 ## Source layout
 
 ```text
 lib/
   main.dart
-  screens/
-    home_screen.dart
-    create_room_screen.dart
-    join_room_screen.dart
-    entry_flow_screen.dart
-    auth_screens.dart
-  services/
-    spa_auth_service.dart
-  widgets/
-    spa_card_logo.dart
-  assets/
-    images/
-      welcome_card_fan.jpeg
-      classic_face_cards.jpeg
-      spade_face_card_fan.jpeg
-      ace_and_card_backs.jpeg
+  screens/    welcome, sign-in, home, table setup, leaderboard, and profile
+  match/      the table: lobby, shuffle and cut, play, and results
+  game/       cards, the AI, the server clock, and what the player is told about a table
+  effects/    the shuffle, motion blur, particles, sound, and vibration
+  services/   sign-in, the game server, the offline game, and the phone itself
+  widgets/    pieces shared by several screens
   theme/
-    spa_theme.dart
+assets/images/
+android/app/src/main/res/raw/    the sounds
+test/
 ```
+
+`services/game_session.dart` is what the match screen talks to. The online game and the offline game both implement it.
 
 ## Project documentation
 

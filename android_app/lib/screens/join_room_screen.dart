@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/game_server_service.dart';
+import '../services/spa_auth_service.dart';
 import '../widgets/room_preview_card.dart';
-import 'match_room_screen.dart';
+import '../widgets/spa_setup_widgets.dart';
 
 const _joinGreen = Color(0xFF063D31);
 const _joinGold = Color(0xFFFFC21C);
@@ -16,7 +17,9 @@ const _localTablePreview = bool.fromEnvironment(
 );
 
 class JoinRoomScreen extends StatefulWidget {
-  const JoinRoomScreen({super.key});
+  const JoinRoomScreen({required this.server, super.key});
+
+  final GameServerService server;
 
   @override
   State<JoinRoomScreen> createState() => _JoinRoomScreenState();
@@ -28,22 +31,36 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   bool _isJoining = false;
   bool _tableNotFound = false;
   Map<String, dynamic>? _roomPreview;
-  GameServerService? _previewService;
 
   @override
   void dispose() {
     _codeController.dispose();
     _codeFocus.dispose();
-    final previewService = _previewService;
-    if (previewService != null) unawaited(previewService.dispose());
     super.dispose();
   }
 
-  void _clearPreview() {
-    final previewService = _previewService;
-    _previewService = null;
-    _roomPreview = null;
-    if (previewService != null) unawaited(previewService.dispose());
+  /// Someone who left a match still owns a seat there, and may take it back from
+  /// the AI.
+  bool get _hasSeat => _previewPlayers.any(
+    (player) => player is Map && player['id'] == SpaAuthService.userId,
+  );
+  List<dynamic> get _previewPlayers =>
+      _roomPreview?['players'] as List? ?? const [];
+  bool get _canJoin =>
+      _hasSeat ||
+      (_roomPreview?['phase'] == 'WAITING_FOR_PLAYERS' &&
+          _previewPlayers.length < (_roomPreview?['maxPlayers'] as num? ?? 0));
+
+  String get _buttonLabel {
+    if (_roomPreview == null) {
+      return _isJoining ? 'Searching...' : 'Search for Table';
+    }
+    if (_isJoining) return 'Connecting...';
+    if (_hasSeat) return 'Take Your Seat Back';
+    if (_canJoin) return 'Connect to Table';
+    return _roomPreview?['phase'] == 'WAITING_FOR_PLAYERS'
+        ? 'This Table Is Full'
+        : 'This Match Has Started';
   }
 
   void _showMessage(String message) {
@@ -75,7 +92,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       text: code,
       selection: TextSelection.collapsed(offset: code.length),
     );
-    _clearPreview();
+    _roomPreview = null;
     _tableNotFound = false;
     if (code.length == 5) await _dismissCodeKeyboard();
     setState(() {});
@@ -98,75 +115,32 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       return;
     }
 
-    setState(() => _isJoining = true);
-    final service = GameServerService();
-    try {
-      await service.connect();
-      final preview = await service.previewRoom(code);
-      if (!mounted) {
-        await service.dispose();
-        return;
-      }
-      _clearPreview();
-      _previewService = service;
-      setState(() {
-        _roomPreview = preview;
-        _tableNotFound = false;
-      });
-    } catch (error) {
-      await service.dispose();
-      if (!mounted) return;
-      final message = error.toString().toLowerCase();
-      final noMatch =
-          (message.contains('room') || message.contains('table')) &&
-          (message.contains('not found') || message.contains('does not exist'));
-      if (noMatch) {
-        setState(() => _tableNotFound = true);
-        _codeFocus.unfocus();
-      } else {
-        _showMessage(error.toString());
-      }
-    } finally {
-      if (mounted) setState(() => _isJoining = false);
-    }
+    await _ask(() async {
+      final preview = await widget.server.previewRoom(code);
+      if (mounted) setState(() => _roomPreview = preview);
+    });
   }
 
-  Future<void> _connectToTable() async {
-    final code = _codeController.text.trim().toUpperCase();
-    final service = _previewService ?? GameServerService();
+  Future<void> _connectToTable() => _ask(() async {
+    // The home screen opens the table once this player has a seat.
+    await widget.server.joinRoom(_codeController.text);
+    if (mounted) setState(() => _roomPreview = null);
+  });
+
+  Future<void> _ask(Future<void> Function() request) async {
     setState(() => _isJoining = true);
     try {
-      if (!identical(service, _previewService)) await service.connect();
-      final response = await service.joinRoom(code);
-      if (!mounted) {
-        await service.dispose();
-        return;
-      }
-      _previewService = null;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MatchRoomScreen(
-            gameServer: service,
-            initialState: Map<String, dynamic>.from(response['state'] as Map),
-          ),
-        ),
-      );
-    } catch (error) {
-      await service.dispose();
-      if (identical(_previewService, service)) _previewService = null;
+      await request();
+    } on GameServerException catch (error) {
       if (!mounted) return;
-      final message = error.toString().toLowerCase();
-      final noMatch =
-          (message.contains('room') || message.contains('table')) &&
-          (message.contains('not found') || message.contains('does not exist'));
-      if (noMatch) {
+      if (error.code == 'ROOM_NOT_FOUND') {
         setState(() {
           _tableNotFound = true;
           _roomPreview = null;
         });
         _codeFocus.unfocus();
       } else {
-        _showMessage(error.toString());
+        _showMessage(error.message);
       }
     } finally {
       if (mounted) setState(() => _isJoining = false);
@@ -186,21 +160,6 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
           child: const Text('Got it'),
         ),
       ],
-    ),
-  );
-
-  Widget _headerButton(IconData icon, VoidCallback onTap) => InkWell(
-    onTap: onTap,
-    customBorder: const CircleBorder(),
-    child: Container(
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFF3C705B)),
-      ),
-      child: Icon(icon, color: _joinGold, size: 18),
     ),
   );
 
@@ -232,9 +191,10 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     height: 38 * scale,
                     child: Row(
                       children: [
-                        _headerButton(
-                          Icons.arrow_back_rounded,
-                          () => Navigator.of(context).maybePop(),
+                        SpaRoundButton(
+                          icon: Icons.arrow_back_rounded,
+                          label: 'Back',
+                          onTap: () => Navigator.of(context).maybePop(),
                         ),
                         Expanded(
                           child: Text(
@@ -248,7 +208,11 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                             ),
                           ),
                         ),
-                        _headerButton(Icons.help_outline_rounded, _showHelp),
+                        SpaRoundButton(
+                          icon: Icons.help_outline_rounded,
+                          label: 'Help',
+                          onTap: _showHelp,
+                        ),
                       ],
                     ),
                   ),
@@ -422,47 +386,51 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                           }),
                         ),
                         Positioned.fill(
-                          child: TextField(
-                            controller: _codeController,
-                            focusNode: _codeFocus,
-                            textCapitalization: TextCapitalization.characters,
-                            keyboardType: TextInputType.text,
-                            textInputAction: TextInputAction.done,
-                            showCursor: false,
-                            cursorColor: Colors.transparent,
-                            style: const TextStyle(
-                              color: Colors.transparent,
-                              fontSize: 1,
-                            ),
-                            textAlign: TextAlign.center,
-                            maxLength: 5,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp('[a-zA-Z0-9]'),
+                          child: Semantics(
+                            label: 'Room code',
+                            child: TextField(
+                              controller: _codeController,
+                              focusNode: _codeFocus,
+                              textCapitalization: TextCapitalization.characters,
+                              keyboardType: TextInputType.text,
+                              textInputAction: TextInputAction.done,
+                              showCursor: false,
+                              cursorColor: Colors.transparent,
+                              style: const TextStyle(
+                                color: Colors.transparent,
+                                fontSize: 1,
                               ),
-                              LengthLimitingTextInputFormatter(5),
-                              _UpperCaseTextFormatter(),
-                            ],
-                            decoration: const InputDecoration(
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              counterText: '',
-                              contentPadding: EdgeInsets.zero,
-                              isCollapsed: true,
+                              textAlign: TextAlign.center,
+                              maxLength: 5,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp('[a-zA-Z0-9]'),
+                                ),
+                                LengthLimitingTextInputFormatter(5),
+                                _UpperCaseTextFormatter(),
+                              ],
+                              decoration: const InputDecoration(
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                counterText: '',
+                                contentPadding: EdgeInsets.zero,
+                                isCollapsed: true,
+                              ),
+                              onChanged: (_) {
+                                setState(() {
+                                  _roomPreview = null;
+                                  _tableNotFound = false;
+                                });
+                                if (_codeController.text.length == 5) {
+                                  unawaited(_hideKeyboardAfterCompleteCode());
+                                }
+                              },
+                              onSubmitted: (_) => _roomPreview == null
+                                  ? _searchRoom()
+                                  : _connectToTable(),
                             ),
-                            onChanged: (_) {
-                              _clearPreview();
-                              if (_tableNotFound) _tableNotFound = false;
-                              setState(() {});
-                              if (_codeController.text.length == 5) {
-                                unawaited(_hideKeyboardAfterCompleteCode());
-                              }
-                            },
-                            onSubmitted: (_) => _roomPreview == null
-                                ? _searchRoom()
-                                : _connectToTable(),
                           ),
                         ),
                       ],
@@ -526,18 +494,14 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                           ? null
                           : _roomPreview == null
                           ? _searchRoom
-                          : _connectToTable,
+                          : _canJoin
+                          ? _connectToTable
+                          : null,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            _isJoining
-                                ? _roomPreview == null
-                                      ? 'Searching...'
-                                      : 'Connecting...'
-                                : _roomPreview == null
-                                ? 'Search for Table'
-                                : 'Connect to Table',
+                            _buttonLabel,
                             style: TextStyle(
                               color: _joinGreen,
                               fontSize: 11.5 * scale,

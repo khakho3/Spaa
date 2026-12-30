@@ -30,13 +30,19 @@ After launch, copy the instance's public IPv4 address from the EC2 console.
 
 ## 3. Upload the backend bundle
 
-The workspace-root file `aws-ec2-backend.zip` contains the server source, lockfile, and deployment templates. It deliberately excludes `.env`, `node_modules`, and build output.
+The workspace-root file `aws-ec2-backend.zip` contains the server source, lockfile, and deployment templates. It deliberately excludes `.env`, `node_modules`, and build output. The bundle goes out of date whenever the server changes, so make a new one first:
+
+```powershell
+cd backend
+tar.exe -a -c -f ..\aws-ec2-backend.zip src deploy package.json package-lock.json tsconfig.json
+cd ..
+```
 
 From PowerShell in the project workspace, replace the key path and IP with your own values:
 
 ```powershell
-scp -i "$env:USERPROFILE\Downloads\ghanaian-spa-ec2.pem" .\aws-ec2-backend.zip ec2-user@YOUR_EC2_PUBLIC_IP:/home/ec2-user/
-ssh -i "$env:USERPROFILE\Downloads\ghanaian-spa-ec2.pem" ec2-user@YOUR_EC2_PUBLIC_IP
+scp -i "$env:USERPROFILE\Downloads\ghanaian-spa-game-server.pem" .\aws-ec2-backend.zip ec2-user@YOUR_EC2_PUBLIC_IP:/home/ec2-user/
+ssh -i "$env:USERPROFILE\Downloads\ghanaian-spa-game-server.pem" ec2-user@YOUR_EC2_PUBLIC_IP
 ```
 
 ## 4. Install and build the server
@@ -65,7 +71,7 @@ PORT=3000
 NODE_ENV=production
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
-CORS_ORIGINS=https://ghanaian-spa-card-game.netlify.app
+CORS_ORIGINS=https://ghanaian-spa-card-game.vercel.app,https://ghanaian-spa-card-game.netlify.app
 EOF
 sudo chmod 600 /etc/ghanaian-spa-game.env
 ```
@@ -98,11 +104,64 @@ Replace the example hostname and email in the commands. Confirm `https://my-spa-
 
 ## 6. Connect the website
 
-In Netlify, open **Project configuration → Environment variables** and set the production build variable `NEXT_PUBLIC_GAME_SERVER_URL` to `https://my-spa-game.duckdns.org`. Rebuild and redeploy the static Safari site so the URL is included in its client bundle. The web client and Android app can then connect to the same backend.
+In the Vercel project, open **Settings → Environment Variables** and set `NEXT_PUBLIC_GAME_SERVER_URL` to `https://my-spa-game.duckdns.org` for Production. Publish the website again, as its [README](../../../ios_web/README.md) explains, so the URL is included in its client bundle. The server only accepts browsers from the addresses in `CORS_ORIGINS`. The web client and Android app can then connect to the same backend.
+
+## 7. Update a server that is already running
+
+The new version is installed next to the old one, so the game is offline for only a few seconds. The switch ends the matches being played. The website and the Android app can be updated before or after the server.
+
+Build the server on your computer, because the small instance has little memory for it. In PowerShell, in the project workspace:
+
+```powershell
+cd backend
+npm test
+npm run build
+tar.exe -a -c -f ..\aws-ec2-backend.zip dist src deploy package.json package-lock.json tsconfig.json
+cd ..
+```
+
+Upload the file and sign in as in step 3. Then, in the EC2 SSH session, install the new version beside the old one:
+
+```bash
+N=/opt/ghanaian-spa/backend-new
+sudo install -d -o ec2-user -g ec2-user $N
+unzip -q /home/ec2-user/aws-ec2-backend.zip -d $N
+cd $N
+npm ci --omit=dev
+sudo chown -R spa-game:spa-game $N
+sudo chmod -R u=rwX,go=rX $N
+ss -Htn state established '( sport = :3000 )' | wc -l
+```
+
+The last line counts the people connected; at 0, nobody loses a match. Switch over:
+
+```bash
+cd /opt/ghanaian-spa
+sudo systemctl stop ghanaian-spa
+sudo mv backend backend-old-$(date +%Y%m%d)
+sudo mv backend-new backend
+sudo cp backend/deploy/ec2/ghanaian-spa.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start ghanaian-spa
+curl http://127.0.0.1:3000/health
+sudo journalctl -u ghanaian-spa -n 5 --no-pager
+```
+
+The log should say `Player records are saved in /var/lib/ghanaian-spa/players.json`. If it says they cannot be saved, the service file was not copied or `daemon-reload` was skipped.
+
+To go back, stop the service, move the `backend-old-…` folder back to `backend`, and start it again. Player records are kept outside these folders and stay as they are.
+
+To let the website connect from another address, change the `CORS_ORIGINS` line and restart:
+
+```bash
+sudo sed -i 's#^CORS_ORIGINS=.*#CORS_ORIGINS=https://ghanaian-spa-card-game.vercel.app,https://ghanaian-spa-card-game.netlify.app#' /etc/ghanaian-spa-game.env
+sudo systemctl restart ghanaian-spa
+```
 
 ## Operations and limitations
 
 - Room state is kept in process memory. A server restart ends active rooms; persistent match recovery is not implemented.
+- Player records are kept in `/var/lib/ghanaian-spa/players.json` and survive restarts and updates, but not the loss of the instance. Copy the file somewhere else now and then.
 - Keep SSH restricted to **My IP**, and only expose ports 80 and 443 publicly. Never expose port 3000.
 - A stopped instance may receive a new public IPv4 address; refresh the DuckDNS record before restarting the game.
 - This is a small free-plan prototype. Free-plan credits and duration are limited, the instance has limited memory/CPU, and AWS suspends Free plan accounts when their Free plan ends. Monitor the AWS Free Tier and Cost and Usage pages.

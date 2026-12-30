@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../effects/card_art.dart';
+import '../game/room.dart' show Suit;
 import '../services/game_server_service.dart';
 import '../widgets/spa_setup_widgets.dart';
-import 'match_room_screen.dart';
 import 'table_lobby_screen.dart';
 
 const _createGreen = spaSetupGreen;
@@ -15,7 +16,9 @@ const _localTablePreview = bool.fromEnvironment(
 );
 
 class CreateRoomScreen extends StatefulWidget {
-  const CreateRoomScreen({super.key});
+  const CreateRoomScreen({required this.server, super.key});
+
+  final GameServerService server;
 
   @override
   State<CreateRoomScreen> createState() => _CreateRoomScreenState();
@@ -103,30 +106,16 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
     setState(() => _creating = true);
-    final service = GameServerService();
     try {
-      await service.connect();
-      final response = await service.createRoom(
+      // The home screen opens the table as soon as the server has set it.
+      await widget.server.createRoom(
         _targetScore,
         maxPlayers: _players,
         scoringMode: _players == 4 ? _mode : 'INDIVIDUAL',
         includeAceOfSpades: _includeAce,
         turnTimerSeconds: _timerSeconds,
       );
-      if (!mounted) {
-        await service.dispose();
-        return;
-      }
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MatchRoomScreen(
-            gameServer: service,
-            initialState: Map<String, dynamic>.from(response['state'] as Map),
-          ),
-        ),
-      );
-    } catch (error) {
-      await service.dispose();
+    } on GameServerException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -151,23 +140,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       ],
     ),
   );
-
-  Widget _headerButton(IconData icon, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: Container(
-        width: 34,
-        height: 34,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF557D6B)),
-        ),
-        child: Icon(icon, color: _createGold, size: 18),
-      ),
-    );
-  }
 
   Widget _sectionLabel(
     String text,
@@ -224,8 +196,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     );
   }
 
-  Widget _bannerCard(String rank, String suit, double angle) {
-    final red = suit == '♥' || suit == '♦';
+  Widget _bannerCard(String rank, Suit suit, double angle) {
+    final ink = suit.isRed ? const Color(0xFFC7333C) : const Color(0xFF19251F);
     return Transform.rotate(
       angle: angle,
       child: Container(
@@ -251,20 +223,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             Text(
               rank,
               style: TextStyle(
-                color: red ? const Color(0xFFC7333C) : const Color(0xFF19251F),
+                color: ink,
                 fontSize: 10,
                 fontWeight: FontWeight.w900,
                 height: 0.95,
               ),
             ),
-            Text(
-              suit,
-              style: TextStyle(
-                color: red ? const Color(0xFFC7333C) : const Color(0xFF19251F),
-                fontSize: 9,
-                height: 0.95,
-              ),
-            ),
+            SuitSign(suit, size: 8, color: ink),
           ],
         ),
       ),
@@ -345,12 +310,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _bannerCard('6', '♠', -0.16),
+                _bannerCard('6', Suit.spades, -0.16),
                 Transform.translate(
                   offset: Offset(0, -5 * scale),
-                  child: _bannerCard('A', '♥', 0),
+                  child: _bannerCard('A', Suit.hearts, 0),
                 ),
-                _bannerCard('K', '♣', 0.16),
+                _bannerCard('K', Suit.clubs, 0.16),
               ],
             ),
           ),
@@ -393,9 +358,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     height: 38 * scale,
                     child: Row(
                       children: [
-                        _headerButton(
-                          Icons.arrow_back_rounded,
-                          () => Navigator.of(context).maybePop(),
+                        SpaRoundButton(
+                          icon: Icons.arrow_back_rounded,
+                          label: 'Back',
+                          onTap: () => Navigator.of(context).maybePop(),
                         ),
                         Expanded(
                           child: Text(
@@ -409,7 +375,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             ),
                           ),
                         ),
-                        _headerButton(Icons.help_outline_rounded, _help),
+                        SpaRoundButton(
+                          icon: Icons.help_outline_rounded,
+                          label: 'Help',
+                          onTap: _help,
+                        ),
                       ],
                     ),
                   ),

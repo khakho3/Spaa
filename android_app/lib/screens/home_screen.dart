@@ -1,14 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../effects/card_art.dart';
+import '../effects/feedback.dart';
+import '../game/progress.dart';
+import '../game/room.dart' show Suit;
+import '../services/game_server_service.dart';
 import '../services/spa_auth_service.dart';
 import '../theme/spa_theme.dart';
+import '../widgets/progress_pieces.dart';
 import 'create_room_screen.dart';
+import 'entry_flow_screen.dart';
 import 'join_room_screen.dart';
+import 'leaderboard_tab.dart';
+import 'match_room_screen.dart';
+import 'profile_screen.dart';
 import 'quick_match_screen.dart';
 
-const _lobbyGold = Color(0xFFFFC21C);
-const _lobbyGreen = Color(0xFF063D31);
+const _lobbyGold = TableColors.gold;
+const _lobbyGreen = TableColors.green;
 
+/// The home screen holds the player's one connection to the game server, and opens
+/// the table whenever they have a seat at one.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -17,32 +31,98 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Null for a guest, who can only play on this phone.
+  final GameServerService? _server = SpaAuthService.isSignedIn
+      ? GameServerService()
+      : null;
+  StreamSubscription<String>? _closures;
   int _selectedIndex = 0;
-  bool _soundEnabled = true;
+  bool _isTableOpen = false;
 
-  void _openProfile() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const _ProfileTab()));
+  @override
+  void initState() {
+    super.initState();
+    final server = _server;
+    if (server == null) return;
+    server.room.addListener(_openTable);
+    // The table screen says so itself while it is open.
+    _closures = server.closures.listen((reason) {
+      if (!_isTableOpen) _say(reason);
+    });
+    unawaited(server.resume());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_closures?.cancel());
+    _server?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openTable() async {
+    final server = _server!;
+    if (_isTableOpen || server.room.value == null) return;
+    _isTableOpen = true;
+    await _open(MatchRoomScreen(session: server));
+    _isTableOpen = false;
+  }
+
+  Future<void> _open(Widget screen) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+  void _say(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
+  /// Playing with friends needs an account, so guests are offered one.
+  Future<void> _openOnline(Widget Function(GameServerService server) screen) {
+    final server = _server;
+    return server == null ? _offerSignIn() : _open(screen(server));
+  }
+
+  Future<void> _offerSignIn() async {
+    final wantsTo = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Play with friends'),
+        content: const Text(
+          'Tables with other people need an account. Signing in also keeps your '
+          'wins and XP.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign in'),
+          ),
+        ],
+      ),
+    );
+    if (wantsTo == true && mounted) AppEntryGate.openSignIn(context);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _lobbyGreen,
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          _HomeTab(
-            soundEnabled: _soundEnabled,
-            onToggleSound: () => setState(() => _soundEnabled = !_soundEnabled),
-            onOpenProfile: _openProfile,
-            onOpenHowToPlay: () => setState(() => _selectedIndex = 2),
-          ),
-          const _LeaderboardTab(),
-          const _HowToPlayTab(),
-        ],
-      ),
+      body: switch (_selectedIndex) {
+        0 => _HomeTab(
+          server: _server,
+          onOpenProfile: () => _open(ProfileScreen(server: _server)),
+          onOpenHowToPlay: () => setState(() => _selectedIndex = 2),
+          onQuickMatch: () => _open(QuickMatchScreen(server: _server)),
+          onCreate: () =>
+              _openOnline((server) => CreateRoomScreen(server: server)),
+          onJoin: () => _openOnline((server) => JoinRoomScreen(server: server)),
+          onSignIn: () => AppEntryGate.openSignIn(context),
+        ),
+        1 => LeaderboardTab(server: _server),
+        _ => const _HowToPlayTab(),
+      },
       bottomNavigationBar: _SpaBottomNavigationBar(
         selectedIndex: _selectedIndex,
         onSelected: (index) => setState(() => _selectedIndex = index),
@@ -53,42 +133,36 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HomeTab extends StatelessWidget {
   const _HomeTab({
-    required this.soundEnabled,
-    required this.onToggleSound,
+    required this.server,
     required this.onOpenProfile,
     required this.onOpenHowToPlay,
+    required this.onQuickMatch,
+    required this.onCreate,
+    required this.onJoin,
+    required this.onSignIn,
   });
 
-  final bool soundEnabled;
-  final VoidCallback onToggleSound;
+  final GameServerService? server;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenHowToPlay;
-
-  void _openCreateRoom(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const CreateRoomScreen()));
-  }
-
-  void _openJoinRoom(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const JoinRoomScreen()));
-  }
-
-  void _openQuickMatch(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const QuickMatchScreen()));
-  }
+  final VoidCallback onQuickMatch;
+  final VoidCallback onCreate;
+  final VoidCallback onJoin;
+  final VoidCallback onSignIn;
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      server?.profile,
+      server?.isConnected,
+      SpaFeedback.isOn,
+    ]),
+    builder: (context, _) => SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxHeight < 650;
           final cardWidth = constraints.maxWidth < 350 ? 60.0 : 72.0;
+          final profile = server?.profile.value;
           return Padding(
             padding: EdgeInsets.fromLTRB(
               13,
@@ -99,27 +173,58 @@ class _HomeTab extends StatelessWidget {
             child: Column(
               children: [
                 _PlayerHeader(
-                  soundEnabled: soundEnabled,
-                  onToggleSound: onToggleSound,
+                  profile: profile,
+                  isGuest: server == null,
+                  isConnected: server?.isConnected.value ?? false,
                   onOpenProfile: onOpenProfile,
                   onOpenHowToPlay: onOpenHowToPlay,
                 ),
                 Expanded(
-                  child: Center(child: _LobbyArtwork(cardWidth: cardWidth)),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _LobbyArtwork(cardWidth: cardWidth),
+                    ),
+                  ),
                 ),
-                _QuickMatchCard(onTap: () => _openQuickMatch(context)),
+                if (server == null)
+                  _HomeNote(
+                    onTap: onSignIn,
+                    child: const Text.rich(
+                      TextSpan(
+                        text: 'Playing as a guest. ',
+                        children: [
+                          TextSpan(
+                            text: 'Sign in',
+                            style: TextStyle(
+                              color: TableColors.gold,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' to play with friends and keep your wins.',
+                          ),
+                        ],
+                      ),
+                      style: TextStyle(color: TableColors.muted, fontSize: 12),
+                    ),
+                  )
+                else if (profile != null)
+                  _GoalCard(profile: profile, onTap: onOpenProfile),
+                const SizedBox(height: 9),
+                _QuickMatchCard(onTap: onQuickMatch),
                 const SizedBox(height: 9),
                 SizedBox(
-                  height: compact ? 96 : 108,
+                  height: compact ? 102 : 110,
                   child: Row(
                     children: [
                       Expanded(
                         child: _LobbyActionCard(
                           icon: Icons.tune_rounded,
                           title: 'Create Table',
-                          subtitle: 'Set rules, 10/12 pts\n& invite friends',
+                          subtitle: 'Set rules, invite friends',
                           buttonLabel: 'Create',
-                          onTap: () => _openCreateRoom(context),
+                          onTap: onCreate,
                         ),
                       ),
                       const SizedBox(width: 9),
@@ -129,7 +234,7 @@ class _HomeTab extends StatelessWidget {
                           title: 'Join Table',
                           subtitle: 'Enter a room code',
                           buttonLabel: 'Join',
-                          onTap: () => _openJoinRoom(context),
+                          onTap: onJoin,
                         ),
                       ),
                     ],
@@ -140,76 +245,101 @@ class _HomeTab extends StatelessWidget {
           );
         },
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _LeaderboardTab extends StatelessWidget {
-  const _LeaderboardTab();
+class _HomeNote extends StatelessWidget {
+  const _HomeNote({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: TableColors.panel,
+    borderRadius: BorderRadius.circular(15),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: TableColors.line),
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Rank, and the one thing worth trying next.
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({required this.profile, required this.onTap});
+
+  final PlayerProfile profile;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Leaderboard',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'See who is leading at the Spa table.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            Expanded(
-              child: Center(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(26),
-                  decoration: BoxDecoration(
-                    color: SpaColors.forest,
-                    borderRadius: BorderRadius.circular(25),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 62,
-                        height: 62,
-                        decoration: BoxDecoration(
-                          color: _lobbyGold.withValues(alpha: 0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.emoji_events_rounded,
-                          color: _lobbyGold,
-                          size: 30,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No standings yet',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        'Play a match and your results will be ready to climb the leaderboard.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
+    final goal = profile.nextGoal;
+    return _HomeNote(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  profile.rank,
+                  style: const TextStyle(
+                    color: TableColors.gold,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
+              if (profile.streak > 1)
+                Text(
+                  '${profile.streak} wins in a row',
+                  style: const TextStyle(
+                    color: Color(0xFF6FDCA9),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          RankMeter(profile),
+          if (goal != null) ...[
+            const SizedBox(height: 5),
+            Text.rich(
+              TextSpan(
+                text: 'Next goal: ',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+                children: [
+                  TextSpan(
+                    text: goal.goal > 1
+                        ? '${goal.description} (${goal.progress}/${goal.goal})'
+                        : goal.description,
+                    style: const TextStyle(fontWeight: FontWeight.w400),
+                  ),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                height: 1.25,
+              ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -218,317 +348,155 @@ class _LeaderboardTab extends StatelessWidget {
 class _HowToPlayTab extends StatelessWidget {
   const _HowToPlayTab();
 
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'How to Play',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'A quick guide before you join the table.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 20),
-            const _RuleCard(
-              number: '01',
-              title: 'Get your hand',
-              detail:
-                  'The dealer shuffles and deals 3 cards, then 2 more to each player.',
-            ),
-            const SizedBox(height: 10),
-            const _RuleCard(
-              number: '02',
-              title: 'Play anticlockwise',
-              detail:
-                  'Take turns around the table. Follow the suit that was led whenever you can.',
-            ),
-            const SizedBox(height: 10),
-            const _RuleCard(
-              number: '03',
-              title: 'Win the trick',
-              detail:
-                  'There are no trumps. The highest card in the suit led wins the trick.',
-            ),
-            const SizedBox(height: 10),
-            const _RuleCard(
-              number: '04',
-              title: 'Score on the last trick',
-              detail:
-                  'Trick 5 scores: a 6 earns 3 points, a 7 earns 2, and an 8 or higher earns 1.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileTab extends StatelessWidget {
-  const _ProfileTab();
-
-  Future<void> _signOut(BuildContext context) async {
-    try {
-      await SpaAuthService.instance.signOut();
-    } on SpaAuthException catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
+  static const _rules = [
+    (
+      'Get your hand',
+      'The dealer shuffles, the next player cuts, and everyone gets 3 cards, then 2 '
+          'more. If a hand is all one suit, or has nothing above a 10, everyone is '
+          'dealt again.',
+    ),
+    (
+      'Play anticlockwise',
+      'Follow the suit that was led whenever you can. If you cannot, play any card, '
+          'but it cannot win.',
+    ),
+    (
+      'Win the trick',
+      'There are no trumps. The highest card in the suit led wins, and the winner '
+          'leads next.',
+    ),
+    (
+      'Score on the last trick',
+      'Win trick 5 with a 6 for 3 points, a 7 for 2, or an 8 or higher for 1. So '
+          'keep a low card, and find a way to win with it.',
+    ),
+    (
+      'Build a chain',
+      'Win trick 4 and trick 5, both with a 6 or 7, and both cards count: 7 then 7 '
+          'is 4 points, 7 and 6 is 5, and 6 then 6 is 6.',
+    ),
+    (
+      'Reach the target',
+      'The first player or team to the target wins the match. The winner of each '
+          'round deals the next one.',
+    ),
+    (
+      'Play as a team (2v2)',
+      'You and your partner play at two tables from the same deck. When both are '
+          'done, your points are added together.',
+    ),
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    final signedIn = SpaAuthService.isSignedIn;
-    final name =
-        SpaAuthService.displayName ??
-        (signedIn ? 'Spa player' : 'Guest player');
-    final email = SpaAuthService.email;
-    final initial = name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase();
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Profile', style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 6),
-            Text(
-              'Your player account.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 28),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: SpaColors.surface,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: SpaColors.line),
-              ),
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 36,
-                    backgroundColor: SpaColors.forest,
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        color: SpaColors.gold,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(name, style: Theme.of(context).textTheme.titleLarge),
-                  if (email != null) ...[
-                    const SizedBox(height: 4),
-                    Text(email, style: Theme.of(context).textTheme.bodyMedium),
-                  ],
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (signedIn ? SpaColors.leaf : SpaColors.gold)
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      signedIn ? 'ACCOUNT CONNECTED' : 'GUEST MODE',
-                      style: TextStyle(
-                        color: signedIn ? SpaColors.leaf : SpaColors.gold,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (signedIn)
-              OutlinedButton.icon(
-                onPressed: () => _signOut(context),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Sign out'),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: SpaColors.raisedSurface,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Text(
-                  'Sign in or create an account to save your player profile.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-          ],
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 24, 18, 28),
+      children: [
+        Text('How to Play', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 5),
+        Text(
+          'Five cards, five tricks. Only the last trick scores.',
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
-      ),
-    );
-  }
+        const SizedBox(height: 10),
+        for (final (index, (title, detail)) in _rules.indexed)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: _RuleCard(
+              number: '0${index + 1}',
+              title: title,
+              detail: detail,
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class _PlayerHeader extends StatelessWidget {
   const _PlayerHeader({
-    required this.soundEnabled,
-    required this.onToggleSound,
+    required this.profile,
+    required this.isGuest,
+    required this.isConnected,
     required this.onOpenProfile,
     required this.onOpenHowToPlay,
   });
 
-  final bool soundEnabled;
-  final VoidCallback onToggleSound;
+  final PlayerProfile? profile;
+  final bool isGuest;
+  final bool isConnected;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenHowToPlay;
 
   @override
   Widget build(BuildContext context) {
-    final metadataName = SpaAuthService.displayName?.trim();
-    final emailName = SpaAuthService.email?.split('@').first;
-    final name = metadataName?.isNotEmpty == true
-        ? metadataName!
-        : (emailName?.isNotEmpty == true ? emailName! : 'Spa Player');
-
+    final name = SpaAuthService.playerName;
+    final wins = profile?.matchesWon;
+    final isSoundOn = SpaFeedback.isOn.value;
     return SizedBox(
       height: 43,
       child: Row(
         children: [
-          InkWell(
-            onTap: onOpenProfile,
-            borderRadius: BorderRadius.circular(24),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 35,
-                  height: 35,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: SpaColors.forest,
-                    border: Border.all(color: _lobbyGold, width: 1.2),
-                  ),
-                  child: Text(
-                    name.substring(0, 1).toUpperCase(),
-                    style: const TextStyle(
-                      color: _lobbyGold,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -1,
-                  bottom: 0,
-                  child: Container(
-                    width: 11,
-                    height: 11,
-                    decoration: BoxDecoration(
-                      color: SpaColors.leaf,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: _lobbyGreen, width: 1.5),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 9),
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _lobbyGold.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: _lobbyGold.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.emoji_events_rounded,
-                            size: 9,
-                            color: _lobbyGold,
-                          ),
-                          SizedBox(width: 2),
-                          Text(
-                            '0 WINS',
-                            style: TextStyle(
-                              color: _lobbyGold,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w800,
+            child: InkWell(
+              onTap: onOpenProfile,
+              borderRadius: BorderRadius.circular(24),
+              child: Row(
+                children: [
+                  _Avatar(name: name, isOnline: isConnected),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
+                            if (wins != null) ...[
+                              const SizedBox(width: 6),
+                              _WinsBadge(wins),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isGuest
+                              ? 'Playing on this phone'
+                              : isConnected
+                              ? 'Online'
+                              : 'Connecting…',
+                          style: const TextStyle(
+                            color: Color(0xFF9AC7B5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'ACCRA TABLE • READY',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Color(0xFF9AC7B5),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.2,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 6),
           _HeaderButton(
-            icon: soundEnabled
+            icon: isSoundOn
                 ? Icons.volume_up_rounded
                 : Icons.volume_off_rounded,
-            label: soundEnabled ? 'Mute sound' : 'Turn sound on',
-            onTap: onToggleSound,
+            label: isSoundOn ? 'Mute sound' : 'Turn sound on',
+            onTap: SpaFeedback.toggle,
           ),
           const SizedBox(width: 5),
           _HeaderButton(
@@ -547,6 +515,82 @@ class _PlayerHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name, required this.isOnline});
+
+  final String name;
+  final bool isOnline;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Container(
+        width: 35,
+        height: 35,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: SpaColors.forest,
+          border: Border.all(color: _lobbyGold, width: 1.2),
+        ),
+        child: Text(
+          name.characters.first.toUpperCase(),
+          style: const TextStyle(
+            color: _lobbyGold,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      Positioned(
+        right: -1,
+        bottom: 0,
+        child: Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: isOnline ? SpaColors.leaf : const Color(0xFF7A8A82),
+            shape: BoxShape.circle,
+            border: Border.all(color: _lobbyGreen, width: 1.5),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _WinsBadge extends StatelessWidget {
+  const _WinsBadge(this.wins);
+
+  final int wins;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: _lobbyGold.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: _lobbyGold.withValues(alpha: 0.6)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.emoji_events_rounded, size: 9, color: _lobbyGold),
+        const SizedBox(width: 2),
+        Text(
+          wins == 1 ? '1 WIN' : '$wins WINS',
+          style: const TextStyle(
+            color: _lobbyGold,
+            fontSize: 8.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _HeaderButton extends StatelessWidget {
@@ -634,7 +678,7 @@ class _LobbyArtwork extends StatelessWidget {
                     width: cardWidth,
                     height: cardHeight,
                     rank: '6',
-                    suit: '\u2660',
+                    suit: Suit.spades,
                   ),
                 ),
               ),
@@ -647,7 +691,7 @@ class _LobbyArtwork extends StatelessWidget {
                     width: cardWidth,
                     height: cardHeight,
                     rank: 'A',
-                    suit: '\u2660',
+                    suit: Suit.spades,
                   ),
                 ),
               ),
@@ -658,8 +702,7 @@ class _LobbyArtwork extends StatelessWidget {
                   width: cardWidth,
                   height: cardHeight,
                   rank: '7',
-                  suit: '\u2665',
-                  red: true,
+                  suit: Suit.hearts,
                 ),
               ),
             ],
@@ -676,18 +719,16 @@ class _PlayingCardFace extends StatelessWidget {
     required this.height,
     required this.rank,
     required this.suit,
-    this.red = false,
   });
 
   final double width;
   final double height;
   final String rank;
-  final String suit;
-  final bool red;
+  final Suit suit;
 
   @override
   Widget build(BuildContext context) {
-    final ink = red ? const Color(0xFFB8242E) : const Color(0xFF142820);
+    final ink = suit.isRed ? const Color(0xFFB8242E) : const Color(0xFF142820);
     return Container(
       width: width,
       height: height,
@@ -720,22 +761,12 @@ class _PlayingCardFace extends StatelessWidget {
                     height: 0.95,
                   ),
                 ),
-                Text(
-                  suit,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: width * 0.18,
-                    height: 0.95,
-                  ),
-                ),
+                SuitSign(suit, size: width * 0.17, color: ink),
               ],
             ),
           ),
           Center(
-            child: Text(
-              suit,
-              style: TextStyle(color: ink, fontSize: width * 0.43, height: 1),
-            ),
+            child: SuitSign(suit, size: width * 0.42, color: ink),
           ),
           Align(
             alignment: Alignment.bottomRight,
@@ -753,14 +784,7 @@ class _PlayingCardFace extends StatelessWidget {
                       height: 0.95,
                     ),
                   ),
-                  Text(
-                    suit,
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: width * 0.14,
-                      height: 0.95,
-                    ),
-                  ),
+                  SuitSign(suit, size: width * 0.13, color: ink),
                 ],
               ),
             ),
@@ -810,7 +834,7 @@ class _QuickMatchCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Jump into a live online table',
+                              'Play the AI right away',
                               style: TextStyle(
                                 color: _lobbyGreen.withValues(alpha: 0.82),
                                 fontSize: 10,
@@ -880,15 +904,15 @@ class _LobbyActionCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.buttonLabel,
     required this.onTap,
-    this.buttonLabel,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final String buttonLabel;
   final VoidCallback onTap;
-  final String? buttonLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -922,12 +946,10 @@ class _LobbyActionCard extends StatelessWidget {
                     child: Icon(icon, color: _lobbyGold, size: 13),
                   ),
                   const Spacer(),
-                  Icon(
-                    buttonLabel == null
-                        ? Icons.arrow_forward_ios_rounded
-                        : Icons.circle,
-                    color: const Color(0xFF8AB9A3),
-                    size: buttonLabel == null ? 10 : 5,
+                  const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: Color(0xFF8AB9A3),
+                    size: 10,
                   ),
                 ],
               ),
@@ -943,38 +965,35 @@ class _LobbyActionCard extends StatelessWidget {
                   height: 1,
                 ),
               ),
-              if (buttonLabel == null) ...[
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: TableColors.muted,
+                  fontSize: 10,
+                  height: 1,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                width: double.infinity,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _lobbyGold,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  buttonLabel,
                   style: const TextStyle(
-                    color: Color(0xFFA9C9BC),
-                    fontSize: 9,
-                    height: 1.15,
+                    color: _lobbyGreen,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              ] else ...[
-                const Spacer(),
-                Container(
-                  width: double.infinity,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _lobbyGold,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Text(
-                    buttonLabel!,
-                    style: const TextStyle(
-                      color: _lobbyGreen,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ],
           ),
         ),

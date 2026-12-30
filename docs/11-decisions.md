@@ -18,9 +18,26 @@
 | D-012 | Played history | Public history records each player's card and the winner for completed tricks in the current round. |
 | D-013 | Partner coordination | No table talk or signals; communicate only through legal card plays. |
 | D-014 | Chain bonuses | Confirmed: same player (Individual) or team (2v2) must win Tricks 4 and 5, and both winning cards must be a 6 or 7. Trick 4's card value is added to the Trick 5 score. |
-| D-015 | Game server storage | Active rooms currently live in server memory and are lost when the process restarts. |
+| D-015 | Game server storage | Active rooms currently live in server memory and are lost when the process restarts. Player records are saved to a file. |
 | D-016 | Team 2v2 synchronization | A board that finishes first waits while its players spectate the other board; shared scores update only after both boards finish. |
 | D-017 | Team 2v2 deal | Both boards draw their five-card hands from the same shuffled deck; Board 1 is dealt before Board 2. |
+
+## Proposed behaviour, already built
+
+The project owner has not confirmed these yet. They are built and tested, and each can be changed in one place.
+
+| ID | Proposal | Current behaviour | Where to change it |
+|---|---|---|---|
+| P-001 | Late turns | With a 12- or 15-second timer, the lowest legal card is played when it runs out. With no timer, only a disconnected player's turn is played, after 20 seconds. | `backend/src/game/timing.ts` |
+| P-002 | Waiting for a private table | The cut and the reassembly are done after 20 seconds, and the next round is dealt after 30. | `backend/src/game/timing.ts` |
+| P-003 | Leaving a match | The AI takes the seat, the match counts as a loss without XP, and the player may come back with the room code. | `backend/src/rooms/room_store.ts` |
+| P-004 | Rematch | The same table plays again when everyone still connected asks for it. | `backend/src/rooms/room_store.ts` |
+| P-005 | XP and ranks | Beating people earns the most; the AI levels pay 60, 40, and 20 percent. | `backend/src/stats/progression.ts` |
+| P-006 | Achievements | Twelve, from the first win to 25 finished matches. | `backend/src/stats/progression.ts` |
+| P-007 | Leaderboard | Most XP this week (from Monday 00:00 UTC) and overall. Player names are visible to every signed-in player. | `backend/src/stats/stats_store.ts` |
+| P-008 | AI levels | Casual plays loosely, Street Pro saves its 6s and 7s, and Dry 6 Master also counts every card it has seen. No level sees hidden cards. | `backend/src/game/ai.ts` and `android_app/lib/game/ai.dart` |
+| P-009 | Guests | On Android, guests can play the AI without an account or a connection, and without XP. | `android_app/lib/services/local_ai_game_service.dart` |
+| P-010 | Shuffle | Ten seconds of riffle, overhand, table wash, ribbon, and square up, the same on every phone. | `shuffle_motion` in both clients |
 
 ## Remaining technical work
 
@@ -30,5 +47,5 @@
 | T-002 | Hosting provider, monitoring, and release process | Initial Socket.IO server deployed to AWS EC2 Free plan at `my-spa-game.duckdns.org`; monitoring and release automation remain open. |
 | T-003 | Matchmaking queue behavior | Open. |
 | T-004 | iOS delivery and release approach | Open. |
-| T-005 | Optional turn timeout and automatic play policy | Open; not part of the supplied rules. |
-| T-006 | iOS Safari deployment | The Next.js Safari client is deployed to Netlify at `ghanaian-spa-card-game.netlify.app` and configured to use the HTTPS game server. |
+| T-005 | Optional turn timeout and automatic play policy | Built; see P-001 and P-002. |
+| T-006 | iOS Safari deployment | The Next.js Safari client is deployed to Vercel at `ghanaian-spa-card-game.vercel.app` and configured to use the HTTPS game server. It replaces the Netlify address, `ghanaian-spa-card-game.netlify.app`, which still works. |

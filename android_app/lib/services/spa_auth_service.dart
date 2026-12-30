@@ -47,12 +47,21 @@ class SpaAuthService {
 
   static bool get isConfigured => _client != null;
   static bool get isSignedIn => _client?.auth.currentSession != null;
+  static String? get userId => _client?.auth.currentUser?.id;
   static String? get email => _client?.auth.currentUser?.email;
-  static String? get displayName {
+
+  /// What to call the player: their chosen name, or the start of their email.
+  static String get playerName {
     final metadata = _client?.auth.currentUser?.userMetadata;
-    return metadata?['display_name'] as String? ??
-        metadata?['full_name'] as String? ??
-        metadata?['name'] as String?;
+    for (final name in [
+      metadata?['display_name'],
+      metadata?['full_name'],
+      metadata?['name'],
+      email?.split('@').first,
+    ]) {
+      if (name is String && name.trim().isNotEmpty) return name.trim();
+    }
+    return isSignedIn ? 'Spa Player' : 'Guest';
   }
 
   static Stream<AuthState>? get authStateChanges =>

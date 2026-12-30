@@ -25,9 +25,14 @@ This document records the proposed functional and non-functional requirements fo
 | FR-015 | Show connection state | The client communicates connectivity and reconnection status to the player. |
 | FR-016 | First-run onboarding | The client presents a welcome screen and onboarding slides on first launch, then remembers completion on the device. |
 | FR-017 | Account entry screens | The client provides separate login and sign-up forms with input validation. Authentication requires a connected identity service before credentials can be submitted. |
-| FR-018 | Guest preview | A player can enter the app preview as a guest while account and multiplayer services are unavailable. |
+| FR-018 | Guest play | On Android, a guest can play complete matches against the AI on the phone, without an account or a connection. These matches earn no XP. |
 | FR-019 | Simultaneous 2v2 boards | In Team 2v2, run two 1v1 boards from one shared deck with independent turns, resolution timers, and public trick history. |
 | FR-020 | Dual-board synchronization | Let a finished board spectate the other board, keep unplayed hands private, and aggregate team points only after both boards finish. |
+| FR-021 | Rematch | After a match, the people at a table can play again without a new room code. |
+| FR-022 | Leave a match | A player can leave a match in progress. The others play on, with the AI in that seat. |
+| FR-023 | Keep tables moving | No single player can hold up a private table by not acting. |
+| FR-024 | Player records | The server keeps each signed-in player's wins, XP, rank, and achievements. |
+| FR-025 | Leaderboard | Signed-in players can see who earned the most XP this week and overall. |
 
 ## 3. Non-functional requirements
 

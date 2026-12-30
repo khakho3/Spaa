@@ -25,10 +25,25 @@ This document defines the proposed verification scenarios for rules, multiplayer
 | GT-015 | 4-player Team 2v2 scoring | Seats 0+2 and 1+3 share scores; either partner can complete the Trick 4-5 chain. |
 | GT-016 | Configure four-player lobby | Host can choose Solo or Teams 2v2, players can claim open seats, and the host starts once all seats are filled. |
 | GT-017 | Deal simultaneous 2v2 boards | Deal Board 1's pair, then Board 2's pair from the same shuffled deck; confirm all 20 dealt cards are unique and all hands have five cards. |
-| GT-018 | Resolve both boards independently | Confirm each board has separate turns, 12-second timers, 1.8-second trick reveals, scoring, and chain evaluation. |
+| GT-018 | Resolve both boards independently | Confirm each board has separate turns, timers, 2.25-second trick reveals, scoring, and chain evaluation. |
 | GT-019 | Finish one board early | Lock the completed board, show its players the other board live, and hide every unplayed hand. |
 | GT-020 | Complete the 2v2 barrier | Do not aggregate scores or advance while either board is active; add both board results once both finish. |
 | GT-021 | Resolve same-round target crossing | If both teams reach target together, higher score wins; equal totals start sudden death. |
+| GT-022 | Ask for a rematch | Scores return to zero and the match restarts once every connected person has asked. |
+| GT-023 | Leave a match in progress | The AI plays the seat, the match counts as a loss, and the seat can be taken back with the room code. |
+| GT-024 | Do nothing at a private table | The cut, the reassembly, the turn, and the next deal each happen at their limit. |
+| GT-025 | Let an AI seat win a round | Any person at the table can deal the next round. |
+| GT-026 | Finish a match | Every signed-in player's record gains the right XP, exactly once. |
+
+## 2.1 Automated tests
+
+| Part | Command | Covers |
+|---|---|---|
+| Backend | `npm test` in `backend` | Rules, AI levels, rooms, sign-in checks, player records, and whole matches over real sockets with shortened pauses |
+| iPhone web client | `npm test` in `ios_web` | How a table is described to the player, particles, and the shuffle |
+| Android app | `flutter test` in `android_app` | The same, plus the AI levels, the offline game, the leave dialog, and the suit signs |
+
+The web tests need Node.js 22.18 or newer, which runs TypeScript directly. After changing the shuffle, run `UPDATE_SHUFFLE=1 npm test` in `ios_web`, then copy the change to `android_app/lib/effects/shuffle_motion.dart` until its test passes too.
 
 ## 3. Room and multiplayer scenarios
 

@@ -1,9 +1,22 @@
-import 'dart:async';
+import 'package:flutter/foundation.dart';
 
-/// Shared contract used by the match UI for both online and local matches.
+import '../game/progress.dart';
+import '../game/room.dart';
+
+/// A seat at a table, whether the server runs the table or this phone does.
 abstract interface class GameSession {
-  Stream<Map<String, dynamic>> get states;
-  Stream<String> get roomClosures;
+  /// The table as it is now, or null when this player is not at one.
+  ValueListenable<Room?> get room;
+
+  /// False while a lost connection is being restored.
+  ValueListenable<bool> get isConnected;
+
+  /// What the match just finished was worth. Null until it is known, and for good
+  /// when nobody keeps records.
+  ValueListenable<MatchProgress?> get progress;
+
+  /// Tells the player why their table is gone, when it was not their own doing.
+  Stream<String> get closures;
 
   Future<void> chooseSeat(int seatIndex);
   Future<void> setScoringMode(String scoringMode);
@@ -14,5 +27,5 @@ abstract interface class GameSession {
   Future<void> cutDeck(int? cutCount);
   Future<void> reassembleDeck();
   Future<void> startNextRound();
-  Future<void> dispose();
+  Future<void> rematch();
 }

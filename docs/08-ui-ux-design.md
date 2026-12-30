@@ -31,7 +31,7 @@ The welcome screen follows the supplied video’s composition: a soft lilac-to-p
 2. The player moves through three short slides about the game, private rooms, and cross-platform play. Completion is remembered on the device.
 3. The player chooses Log in, Create an account, or Continue as guest.
 4. Login and sign-up forms validate input locally. They must not imply authentication until an identity service is connected.
-5. Guest mode opens the app preview.
+5. On Android, a guest goes to the home screen and can play the AI on the phone. Playing with people needs an account.
 
 ### 3.2 Private game
 
@@ -79,13 +79,29 @@ The client must not display opponents' hidden cards. The server's player-specifi
 - Prevent accidental duplicate taps where practical, while relying on server-side idempotency for correctness.
 - Clearly indicate when an action is pending, accepted, or rejected.
 - Show a useful connection state and reconnect progress.
-- Keep completed tricks visible briefly before clearing or advancing; approximately 1.2 seconds has been proposed.
+- Keep completed tricks visible for 2.25 seconds before clearing or advancing.
+- Say what the current trick is worth, because only the last one scores.
+- When a card is refused, say which suit has to be played.
 - Avoid client-only outcomes that may disagree with the server.
+
+## 5.1 Motion, particles, and sound
+
+Both clients use the same choreography, so a table looks alike on every phone.
+
+- **Shuffle.** Ten seconds of five moves: riffle, overhand, table wash, ribbon, and square up. It follows the server's clock, so everybody sees the same card in the same place. Tapping the deck makes it jump.
+- **Motion blur.** Shuffled, dealt, and thrown cards leave a short trail of fading copies of themselves, longest where they move fastest.
+- **Particles.** Dust where a card lands, sparks from a riffle, embers while the scoring trick is played, stars for a won trick, a burst for a dry 6 or 7, and confetti in Ghana's colours for a won match.
+- **Sound.** Eleven short sounds, all made from the recipes in `ios_web/src/effects/sound.ts`. The browser plays the recipes live; the Android app ships them as small WAV files. A speaker button in every match switches them off, and the choice is remembered. On Android it also switches off vibration.
+- **Reduced motion.** When a phone asks for less movement, cards move without flight, blur, shaking, or particles. Nothing a player needs to know is shown by motion alone.
+
+The shuffle is written twice, in TypeScript and in Dart. A test in each client compares its poses with one shared file, so they cannot drift apart.
 
 ## 6. Accessibility and responsiveness
 
 Use readable text, sufficient color contrast, scalable layouts, and touch targets appropriate to phone screens. Do not communicate turn ownership or card legality through color alone. The layout should remain usable in portrait mode and account for iPhone safe-area insets and Safari viewport changes.
 
+Phones replace the characters ♠ ♥ ♣ ♦ with colour emoji, which turns spades and clubs grey and hard to read on the dark table. The Android app therefore draws the suits as shapes (`SuitSign` and `SuitText`), and the web client asks for the plain characters.
+
 ## 7. UI decisions still required
 
-Visual identity, card artwork, typography, animations, sound and haptics, localization, error copy, and exact lobby/game screen layouts require design approval. The rules that affect UI presentation are tracked in [11 Decisions](11-decisions.md).
+Visual identity, card artwork, typography, animations, sound and haptics, error copy, and exact lobby/game screen layouts are built and await design approval. Localization is open. The rules that affect UI presentation are tracked in [11 Decisions](11-decisions.md).

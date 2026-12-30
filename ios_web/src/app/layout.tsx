@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './match.css';
 
 export const metadata: Metadata = {
   title: 'Spa · Ghanaian Card Game',

@@ -40,6 +40,7 @@ stateDiagram-v2
     WAITING_FOR_OTHER_BOARD --> MATCH_OVER: Both boards finish and target is resolved
     TRICK_RESOLVING --> ROUND_OVER: Trick 5 below target
     TRICK_RESOLVING --> MATCH_OVER: Trick 5 reaches target
+    MATCH_OVER --> SHUFFLING: Everyone still connected asks for a rematch
     MATCH_OVER --> [*]
 ```
 
@@ -50,6 +51,19 @@ For individual games, the dealer distributes 3 cards to each player clockwise, s
 The backend verifies room membership, active phase, turn ownership on the selected board, card ownership, and mandatory follow-suit before mutating a hand. Once both players on a board have played, it chooses the highest card of the led suit, records the plays and winner, and enters board-local `TRICK_RESOLVING`. That board keeps the cards visible for 2.25 seconds, covering the final card's 2-second flight and a brief result pause. Per-board resolution tokens make stale timers harmless. After the delay, the board advances and its completed cards remain in its public history. Tricks 1-4 score zero. Trick 5 awards 1/2/3 points for an 8-Ace/7/6. On each 1v1 board, a player who wins both Trick 4 and Trick 5 with a 6 or 7 earns the chain bonus.
 
 Two- and three-player rooms score individually. A four-player room can be Individual (1 vs 3) or Team 2v2. In Team 2v2, seats 0 and 2 are Team A; seats 1 and 3 are Team B. Board 1 pairs seats 0 and 1; Board 2 pairs seats 2 and 3. After one board finishes, it waits and exposes the other board's public live play while keeping all remaining hands hidden. The barrier runs only after both boards report their Trick 5 result. It then aggregates both board awards into the shared team scores and resolves the target: higher score wins if both teams cross together, with an exact tie forcing sudden death.
+
+## Deadlines and empty seats
+
+`backend/src/game/timing.ts` holds every pause and limit, and [03 Game Rules](03-game-rules.md) describes the limits players notice. Each one ends in a transition above that the absent player could have made:
+
+- `CUT_DECK`: the deck is tapped and stays uncut.
+- `REASSEMBLE_DECK`: the remaining packet goes on top.
+- `TRICK_PLAY`: the lowest legal card is played.
+- `ROUND_OVER`: the round winner deals.
+
+Quick Match tables have no limit on cutting, reassembling, or dealing, because nobody else is waiting. A seat whose player has left is marked `autopilot` in `room_state` and played by the AI until they return. If every person leaves, the table closes.
+
+A rematch starts when every person who is still seated and connected has asked for it. Scores return to zero, seats and rules stay the same, and the winner of the last round deals.
 
 ## Public and private state
 

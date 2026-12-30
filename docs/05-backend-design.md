@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-This document defines the backend modules, real-time events, example payloads, and core data structures. The first playable prototype is implemented in `../backend` using Node.js, TypeScript, Express, and Socket.IO. It keeps live rooms in process memory, so the server is for local development and rooms are lost when it restarts. Durable game records and recovery remain to be finalized.
+This document defines the backend modules, real-time events, example payloads, and core data structures. The first playable prototype is implemented in `../backend` using Node.js, TypeScript, Express, and Socket.IO. It keeps live rooms in process memory, so rooms are lost when it restarts. Player records (wins, XP, achievements) are saved to a file and survive a restart.
 
 ## 2. Proposed technology stack
 
@@ -21,28 +21,26 @@ This document defines the backend modules, real-time events, example payloads, a
 ```text
 backend/
   src/
-    config/
-    controllers/
-    middleware/
-    models/
-    routes/
-    sockets/
-    services/
+    server.ts            starts the server from environment variables
+    game_server.ts       Express, Socket.IO, and every timer
+    protocol.ts          the events both clients use
+    auth/
+      supabase_auth.ts   checks access tokens
     game/
-      spaTypes.ts
-      spaRules.ts
-      spaMachine.ts
-      spaScoring.ts
+      types.ts           rooms, boards, and the view each player receives
+      cards.ts           the deck, legal plays, and scoring
+      rules.ts           phases, turns, tricks, rounds, and matches
+      ai.ts              the three AI levels
+      timing.ts          every pause and time limit
     rooms/
-    matchmaking/
-    timers/
-    server.ts
+      room_store.ts      who sits where, and what each player may do
+    stats/
+      progression.ts     XP, ranks, and achievements
+      stats_store.ts     player records and the leaderboard
   tests/
-  package.json
-  tsconfig.json
 ```
 
-The rules engine should remain independent of Express, Socket.IO, persistence, and frontend frameworks.
+The rules engine is independent of Express, Socket.IO, persistence, and frontend frameworks.
 
 ## 4. Authentication and player profiles
 
@@ -52,7 +50,7 @@ The profile migration is `../supabase/migrations/202612120001_profiles.sql`. It 
 
 The mobile app contains only the project URL and publishable key. A publishable key identifies the project; it does not grant unrestricted database access. Do not place a Supabase secret/service-role key in the app. The current Socket.IO gateway validates the access token with Supabase Auth's `getUser` endpoint and derives the player ID from that verified user record. Never trust a client-supplied player ID.
 
-Email confirmation links return to Android through `com.ghanaian.spa.app://login-callback/`. Add that exact URI to Supabase Auth's redirect URL allowlist. Keep email confirmation enabled and configure a production SMTP provider before public release.
+Email confirmation links return to Android through `com.ghanaian.spa.app://login-callback/`, and to the website for people who signed up there. Add that exact URI and the website's address to Supabase Auth's redirect URL allowlist. Keep email confirmation enabled and configure a production SMTP provider before public release.
 
 ## 5. Proposed real-time events
 
@@ -65,12 +63,19 @@ Email confirmation links return to Android through `com.ghanaian.spa.app://login
 | `start_room` | Client to server | Let the host start a full four-player table after seat selection. |
 | `quick_match_ai` | Client to server | Start an AI match with a selected total of 2, 3, or 4 players. |
 | `cut_deck`, `reassemble_deck`, `play_card`, `start_next_round` | Client to server | Submit validated game actions. |
+| `leave_room` | Client to server | Give up a seat. In a match, the AI takes it over. |
+| `close_room` | Client to server | Let the host close a lobby. |
+| `rematch` | Client to server | Ask for another match at the same table. |
+| `get_profile` | Client to server | Return the player's own record, rank, and achievements. |
+| `get_leaderboard` | Client to server | Return the players with the most XP, this week or overall. |
 | `room_state` | Server to client | Deliver updated player-specific state, including public scores and trick history. |
+| `room_closed` | Server to client | Tell everybody at a table that it is gone. |
+| `match_progress` | Server to client | Tell a player what a finished match added to their record. |
 | `disconnect` | Connection lifecycle | Mark a player connection as disconnected and start recovery handling. |
 
 Client actions use Socket.IO acknowledgements and accepted changes emit `room_state`. The Android client implementation is in `../android_app/lib/services/game_server_service.dart`. Room state is personalized before sending: only a player's own hand includes card identities. Played cards, scoring mode, scores, seats, board turns, and completed trick history are public. Four-player rooms can use individual scores or opposite-seat partner teams. Team 2v2 creates two simultaneous 1v1 boards (seats 0 vs 1 and seats 2 vs 3) dealt from the same shuffled deck. Each board has independent turn and trick-resolution timers; a board that finishes early waits while its players can spectate the other board. Team points are committed only after both boards finish. A player's hand is never included in another player's room view. Every completed trick enters a board-local `TRICK_RESOLVING` state for 2.25 seconds before that board advances.
 
-Additional events may be needed for matchmaking, readiness, errors, and match completion. The protocol should define payload schemas, error codes, authentication behavior, and version compatibility.
+Additional events may be needed for matchmaking. The protocol should define payload schemas, error codes, authentication behavior, and version compatibility.
 
 ## 6. Example action
 
@@ -176,6 +181,21 @@ interface Room {
 ```
 
 These interfaces are illustrative and should be aligned with the finalized state machine, privacy model, and database schema.
+
+## 8.1 One clock for every client
+
+A phone's clock can be minutes wrong, so every `room_state` carries `serverTime`. Clients measure their offset from it and compare every deadline with the corrected time: `shuffleEndsAt`, `turnReadyAt`, `turnEndsAt`, and `actionEndsAt` (when the server cuts, reassembles, or deals the next round for an absent player). This also keeps the shuffle animation in step on every phone.
+
+## 8.2 Player records
+
+The server saves one record per signed-in player when a match ends, in `players.json` inside `STATS_DIR` (or systemd's `STATE_DIRECTORY`, or `data/` next to the server). Clients never send results. If the folder cannot be written to, the server says so in its log and keeps records in memory only.
+
+- XP for a match = (10 × points won + 5 × target for the winner, counting a target of at most 15) × the worth of the opponents: people 1, Dry 6 Master 0.6, Street Pro 0.4, Casual 0.2. Leaving a match earns nothing.
+- Ranks start at: New Face 0, Regular 100, Street Player 400, Card Reader 1,000, Table Boss 2,500, Closer 5,000, Spa Legend 10,000 XP.
+- The weekly leaderboard starts again on Monday at 00:00 UTC. It lists 50 players and always shows the viewer's own place.
+- The leaderboard shows the name a player chose, never an email address or a player ID. Every signed-in player can see it.
+
+One file suits one server process. Move the records to Supabase Postgres before running more than one.
 
 ## 9. Persistence and idempotency
 

@@ -48,6 +48,43 @@ class SpaSetupLabel extends StatelessWidget {
   );
 }
 
+/// Back and help, in the header of every setup screen.
+class SpaRoundButton extends StatelessWidget {
+  const SpaRoundButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.size = 34,
+    super.key,
+  });
+
+  final IconData icon;
+
+  /// Read out by a screen reader, and shown on a long press.
+  final String label;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF3C705B)),
+        ),
+        child: Icon(icon, color: spaSetupGold, size: size * 0.53),
+      ),
+    ),
+  );
+}
+
 class SpaFormatCard extends StatelessWidget {
   const SpaFormatCard({
     required this.icon,

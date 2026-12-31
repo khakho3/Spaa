@@ -37,7 +37,7 @@ class AiView {
     required this.tricks,
     required this.turnOrder,
     required this.pointsNeeded,
-    required this.includeAceOfSpades,
+    required this.aces,
     this.otherSeenCards = const [],
   });
 
@@ -55,7 +55,7 @@ class AiView {
 
   /// Points each player's side still needs to win the match.
   final Map<String, int> pointsNeeded;
-  final bool includeAceOfSpades;
+  final AceRule aces;
 
   /// Face-up cards from the other 2v2 table, which every player can see.
   final List<SpaCard> otherSeenCards;
@@ -162,7 +162,7 @@ class _Knowledge {
     // Fill the most restricted hands first so a consistent deal is easy to find.
     opponents.sort((a, b) => b.missingSuits.length - a.missingSuits.length);
     return _Knowledge._([
-      for (final card in deckCards(includeAceOfSpades: view.includeAceOfSpades))
+      for (final card in deckCards(view.aces))
         if (!seen.contains(card)) card,
     ], opponents);
   }

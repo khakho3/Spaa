@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
   canDealNextRound,
+  ACE_RULES,
+  aceSettings,
   deckSize,
   handHint,
   leadingPlay,
@@ -153,6 +155,7 @@ test('headlines name the dry cards and chains', () => {
   assert.equal(trickHeadline(trick(5, play('p0', 13, 'CLUBS'), 1), 'p0').title, 'You win the round');
 });
 
-test('the deck size follows the Ace of Spades setting', () => {
-  assert.deepEqual([deckSize({}), deckSize({ includeAceOfSpades: true })], [35, 36]);
+test('the deck size follows the aces in it', () => {
+  assert.deepEqual([deckSize({}), deckSize({ includeAceOfSpades: true }), deckSize({ includeAces: false })], [35, 36, 32]);
+  for (const { rule, cards } of ACE_RULES) assert.equal(deckSize(aceSettings(rule)), cards);
 });

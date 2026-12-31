@@ -66,8 +66,10 @@ class _LeaderboardTabState extends State<LeaderboardTab> {
                 future: _board,
                 builder: (context, result) {
                   if (result.connectionState != ConnectionState.done) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: TableColors.gold),
+                    return Center(
+                      child: CircularProgressIndicator(
+                        color: context.spa.accent,
+                      ),
                     );
                   }
                   final board = result.data;
@@ -128,10 +130,10 @@ class _BoardRow extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     decoration: BoxDecoration(
-      color: TableColors.panel,
+      color: context.spa.panel,
       borderRadius: BorderRadius.circular(13),
       border: Border.all(
-        color: entry.isMe ? TableColors.gold : TableColors.line,
+        color: entry.isMe ? context.spa.accent : context.spa.line,
       ),
     ),
     child: Row(
@@ -141,7 +143,9 @@ class _BoardRow extends StatelessWidget {
           child: Text(
             '${entry.position}',
             style: TextStyle(
-              color: entry.position <= 3 ? TableColors.gold : TableColors.muted,
+              color: entry.position <= 3
+                  ? context.spa.accent
+                  : context.spa.muted,
               fontSize: 16,
               fontWeight: FontWeight.w900,
             ),
@@ -155,8 +159,8 @@ class _BoardRow extends StatelessWidget {
                 entry.isMe ? '${entry.name} (you)' : entry.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: context.spa.text,
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
@@ -165,21 +169,18 @@ class _BoardRow extends StatelessWidget {
               Text(
                 '${entry.rank} · ${entry.wins} '
                 '${entry.wins == 1 ? 'win' : 'wins'}',
-                style: const TextStyle(
-                  color: TableColors.muted,
-                  fontSize: 11.5,
-                ),
+                style: TextStyle(color: context.spa.muted, fontSize: 11.5),
               ),
             ],
           ),
         ),
         Text(
           '${entry.xp} XP',
-          style: const TextStyle(
-            color: TableColors.gold,
+          style: TextStyle(
+            color: context.spa.accent,
             fontSize: 14,
             fontWeight: FontWeight.w800,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -200,19 +201,19 @@ class _EmptyBoard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
-        color: SpaColors.forest,
+        color: context.spa.card,
         borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: context.spa.line),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           CircleAvatar(
             radius: 31,
-            backgroundColor: TableColors.gold.withValues(alpha: 0.14),
-            child: const Icon(
+            backgroundColor: context.spa.accent.withValues(alpha: 0.14),
+            child: Icon(
               Icons.emoji_events_rounded,
-              color: TableColors.gold,
+              color: context.spa.accent,
               size: 30,
             ),
           ),

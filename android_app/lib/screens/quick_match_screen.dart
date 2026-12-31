@@ -3,15 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../effects/card_art.dart';
 import '../game/ai.dart';
-import '../game/room.dart' show Suit;
+import '../game/room.dart' show AceRule, Suit;
 import '../services/game_server_service.dart';
 import '../services/local_ai_game_service.dart';
+import '../theme/spa_theme.dart';
 import '../widgets/spa_setup_widgets.dart';
 import 'match_room_screen.dart';
-
-const _quickGreen = spaSetupGreen;
-const _quickGold = spaSetupGold;
-const _quickMuted = spaSetupMuted;
 
 class QuickMatchScreen extends StatefulWidget {
   const QuickMatchScreen({required this.server, super.key});
@@ -28,7 +25,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
   int _playerCount = 3;
   String _scoringMode = 'INDIVIDUAL';
   AiDifficulty _difficulty = AiDifficulty.streetPro;
-  bool _includeAceOfSpades = false;
+  AceRule _aces = AceRule.noSpade;
   bool _isStarting = false;
 
   @override
@@ -108,7 +105,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
         playerCount: _playerCount,
         scoringMode: _playerCount == 4 ? _scoringMode : 'INDIVIDUAL',
         aiDifficulty: _difficulty.code,
-        includeAceOfSpades: _includeAceOfSpades,
+        aces: _aces,
       );
     } on GameServerException catch (error) {
       if (!mounted) return;
@@ -135,7 +132,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
       playerCount: _playerCount,
       isTeamGame: _scoringMode == 'TEAM_2V2',
       difficulty: _difficulty,
-      includeAceOfSpades: _includeAceOfSpades,
+      aces: _aces,
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -149,7 +146,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
     final targetScore = _targetScore;
 
     return Scaffold(
-      backgroundColor: _quickGreen,
+      backgroundColor: context.spa.page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, screen) {
@@ -202,7 +199,8 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                                       children: [
                                         Text(
                                           'CHOOSE TABLE FORMAT',
-                                          style: _eyebrowStyle.copyWith(
+                                          style: spaSetupEyebrowStyle.copyWith(
+                                            color: context.spa.muted,
                                             fontSize: 11.5 * uiScale,
                                           ),
                                         ),
@@ -292,16 +290,18 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                                           children: [
                                             Text(
                                               'AI SKILL LEVEL',
-                                              style: _eyebrowStyle.copyWith(
-                                                fontSize: 11.5 * uiScale,
-                                              ),
+                                              style: spaSetupEyebrowStyle
+                                                  .copyWith(
+                                                    color: context.spa.muted,
+                                                    fontSize: 11.5 * uiScale,
+                                                  ),
                                             ),
                                             Text(
                                               widget.server == null
                                                   ? 'Offline · no XP'
                                                   : '${_difficulty.xpShare}% XP',
                                               style: TextStyle(
-                                                color: _quickGold,
+                                                color: context.spa.accent,
                                                 fontSize: 11 * uiScale,
                                                 fontWeight: FontWeight.w700,
                                               ),
@@ -335,19 +335,18 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                                           CrossAxisAlignment.stretch,
                                       children: [
                                         Text(
-                                          'ACE OF SPADES (A+)',
-                                          style: _eyebrowStyle.copyWith(
+                                          'ACES IN THE DECK',
+                                          style: spaSetupEyebrowStyle.copyWith(
+                                            color: context.spa.muted,
                                             fontSize: 11.5 * uiScale,
                                           ),
                                         ),
                                         SizedBox(height: 8 * widthScale),
                                         SpaAceSelector(
-                                          includeAceOfSpades:
-                                              _includeAceOfSpades,
+                                          aces: _aces,
                                           scale: uiScale,
-                                          onChanged: (include) => setState(
-                                            () => _includeAceOfSpades = include,
-                                          ),
+                                          onChanged: (rule) =>
+                                              setState(() => _aces = rule),
                                         ),
                                       ],
                                     ),
@@ -389,7 +388,7 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                                   height: 18 * uiScale,
                                   child: const CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: _quickGreen,
+                                    color: TableColors.green,
                                   ),
                                 )
                               : Icon(Icons.style_rounded, size: 18 * uiScale),
@@ -403,8 +402,8 @@ class _QuickMatchScreenState extends State<QuickMatchScreen> {
                             ),
                           ),
                           style: FilledButton.styleFrom(
-                            backgroundColor: _quickGold,
-                            foregroundColor: _quickGreen,
+                            backgroundColor: TableColors.gold,
+                            foregroundColor: TableColors.green,
                             minimumSize: Size(0, 50 * uiScale),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14 * uiScale),
@@ -458,7 +457,7 @@ class _QuickMatchHeader extends StatelessWidget {
                   Text(
                     'Quick Match vs. AI',
                     style: TextStyle(
-                      color: _quickGold,
+                      color: context.spa.accent,
                       fontSize: 17.5 * scale,
                       fontWeight: FontWeight.w900,
                       height: 1.1,
@@ -472,7 +471,7 @@ class _QuickMatchHeader extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: _quickMuted,
+                      color: context.spa.muted,
                       fontSize: 10.5 * scale,
                       height: 1.1,
                     ),
@@ -487,19 +486,25 @@ class _QuickMatchHeader extends StatelessWidget {
                 vertical: 5 * scale,
               ),
               decoration: BoxDecoration(
-                color: _quickGreen,
+                color: context.spa.page,
                 borderRadius: BorderRadius.circular(16 * scale),
-                border: Border.all(color: _quickGold.withValues(alpha: 0.8)),
+                border: Border.all(
+                  color: context.spa.accent.withValues(alpha: 0.8),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.bolt_rounded, color: _quickGold, size: 13 * scale),
+                  Icon(
+                    Icons.bolt_rounded,
+                    color: context.spa.accent,
+                    size: 13 * scale,
+                  ),
                   SizedBox(width: 3 * scale),
                   Text(
                     'INSTANT',
                     style: TextStyle(
-                      color: _quickGold,
+                      color: context.spa.accent,
                       fontSize: 9 * scale,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.4,
@@ -812,7 +817,7 @@ class _SkillCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? _quickGold : const Color(0xFF0A382D),
+      color: selected ? TableColors.gold : context.spa.option,
       borderRadius: BorderRadius.circular(12 * scale),
       child: InkWell(
         onTap: onTap,
@@ -827,7 +832,7 @@ class _SkillCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12 * scale),
             border: Border.all(
-              color: selected ? _quickGold : const Color(0xFF1C5945),
+              color: selected ? TableColors.gold : context.spa.line,
             ),
           ),
           child: Column(
@@ -838,7 +843,7 @@ class _SkillCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: selected ? _quickGreen : Colors.white,
+                  color: selected ? TableColors.green : context.spa.text,
                   fontSize: 10.5 * scale,
                   fontWeight: FontWeight.w900,
                 ),
@@ -850,8 +855,8 @@ class _SkillCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: selected
-                      ? _quickGreen.withValues(alpha: 0.82)
-                      : _quickMuted,
+                      ? TableColors.green.withValues(alpha: 0.82)
+                      : context.spa.muted,
                   fontSize: 9 * scale,
                 ),
               ),
@@ -862,5 +867,3 @@ class _SkillCard extends StatelessWidget {
     );
   }
 }
-
-const _eyebrowStyle = spaSetupEyebrowStyle;

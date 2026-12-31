@@ -468,7 +468,12 @@ void _showMessage(
 }) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: Text(
+        message,
+        style: isError
+            ? TextStyle(color: Theme.of(context).colorScheme.onError)
+            : null,
+      ),
       backgroundColor: isError
           ? Theme.of(context).colorScheme.error
           : Theme.of(context).snackBarTheme.backgroundColor,
@@ -511,9 +516,9 @@ class _GoogleContinueButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         minimumSize: const Size.fromHeight(54),
-        side: const BorderSide(color: Color(0xFF3A3B43)),
+        side: BorderSide(color: Theme.of(context).colorScheme.outline),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
@@ -574,7 +579,7 @@ class _EmailDivider extends StatelessWidget {
           child: Text(
             'OR CONTINUE WITH EMAIL',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: const Color(0xFF999AA3),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 9,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.1,

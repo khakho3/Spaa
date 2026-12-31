@@ -230,13 +230,13 @@ class GameServerService implements GameSession {
     int targetScore, {
     int maxPlayers = 2,
     String scoringMode = 'INDIVIDUAL',
-    bool includeAceOfSpades = false,
+    AceRule aces = AceRule.noSpade,
     int turnTimerSeconds = 12,
   }) => _sit('create_room', {
     'targetScore': targetScore,
     'maxPlayers': maxPlayers,
     'scoringMode': scoringMode,
-    'includeAceOfSpades': includeAceOfSpades,
+    ...aces.toJson(),
     'turnTimerSeconds': turnTimerSeconds,
   });
 
@@ -248,13 +248,13 @@ class GameServerService implements GameSession {
     int playerCount = 2,
     String scoringMode = 'INDIVIDUAL',
     String aiDifficulty = 'STREET_PRO',
-    bool includeAceOfSpades = false,
+    AceRule aces = AceRule.noSpade,
   }) => _sit('quick_match_ai', {
     'targetScore': targetScore,
     'playerCount': playerCount,
     'scoringMode': scoringMode,
     'aiDifficulty': aiDifficulty,
-    'includeAceOfSpades': includeAceOfSpades,
+    ...aces.toJson(),
   });
 
   Future<Json> previewRoom(String roomCode) async {
@@ -274,6 +274,10 @@ class GameServerService implements GameSession {
   @override
   Future<void> chooseSeat(int seatIndex) =>
       _act('choose_seat', {'seatIndex': seatIndex});
+
+  @override
+  Future<void> choosePartner(String playerId) =>
+      _act('choose_partner', {'partnerId': playerId});
 
   @override
   Future<void> setScoringMode(String scoringMode) =>

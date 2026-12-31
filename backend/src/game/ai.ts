@@ -37,6 +37,7 @@ export interface AiView {
   /** Points each player's side still needs to win the match. */
   pointsNeeded: Record<string, number>;
   includeAceOfSpades: boolean;
+  includeAces: boolean;
 }
 
 export type Random = () => number;
@@ -129,7 +130,7 @@ function readTable(view: AiView): TableKnowledge {
     }
   }
   return {
-    unseen: deckCards(view.includeAceOfSpades).filter((card) => !seen.has(card.id)),
+    unseen: deckCards(view).filter((card) => !seen.has(card.id)),
     // Fill the most restricted hands first so a consistent deal is easy to find.
     opponents: opponents.sort((a, b) => b.missingSuits.size - a.missingSuits.size),
   };

@@ -80,7 +80,7 @@ class LocalAiGameService implements GameSession {
     required int playerCount,
     bool isTeamGame = false,
     this.difficulty = AiDifficulty.streetPro,
-    this.includeAceOfSpades = false,
+    this.aces = AceRule.noSpade,
     math.Random? random,
   }) : _random = random ?? math.Random.secure(),
        _isTeamGame = isTeamGame && playerCount == 4,
@@ -96,7 +96,7 @@ class LocalAiGameService implements GameSession {
 
   final int targetScore;
   final AiDifficulty difficulty;
-  final bool includeAceOfSpades;
+  final AceRule aces;
   final bool _isTeamGame;
   final math.Random _random;
   final List<_Seat> _seats;
@@ -139,7 +139,7 @@ class LocalAiGameService implements GameSession {
 
   void _shuffle({required int dealer}) {
     _dealer = dealer;
-    _deck = deckCards(includeAceOfSpades: includeAceOfSpades)..shuffle(_random);
+    _deck = deckCards(aces)..shuffle(_random);
     _cutCount = null;
     _tables = [];
     for (final seat in _seats) {
@@ -266,7 +266,7 @@ class LocalAiGameService implements GameSession {
             _seats[table.order[(start + step) % table.order.length]].id,
         ],
         pointsNeeded: {for (final seat in _seats) seat.id: needed(seat)},
-        includeAceOfSpades: includeAceOfSpades,
+        aces: aces,
         otherSeenCards: [
           for (final other in _tables)
             if (other != table) ...[
@@ -497,6 +497,8 @@ class LocalAiGameService implements GameSession {
   @override
   Future<void> chooseSeat(int seatIndex) async {}
   @override
+  Future<void> choosePartner(String playerId) async {}
+  @override
   Future<void> setScoringMode(String scoringMode) async {}
   @override
   Future<void> startRoom() async {}
@@ -524,7 +526,7 @@ class LocalAiGameService implements GameSession {
       'scoringMode': _isTeamGame ? 'TEAM_2V2' : 'INDIVIDUAL',
       'maxPlayers': _seats.length,
       'targetScore': targetScore,
-      'includeAceOfSpades': includeAceOfSpades,
+      ...aces.toJson(),
       'roundNumber': _roundNumber,
       'roundWinnerId': _idOf(_roundWinner),
       'lastRoundPoints': _lastRoundPoints,

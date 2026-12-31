@@ -136,6 +136,7 @@ export function createGameServer({
         maxPlayers: payload.maxPlayers,
         scoringMode: payload.scoringMode,
         includeAceOfSpades: payload.includeAceOfSpades,
+        includeAces: payload.includeAces,
         turnTimerSeconds: payload.turnTimerSeconds,
       })));
     });
@@ -148,6 +149,7 @@ export function createGameServer({
         scoringMode: payload.scoringMode,
         aiDifficulty: payload.aiDifficulty,
         includeAceOfSpades: payload.includeAceOfSpades,
+        includeAces: payload.includeAces,
       })));
     });
 
@@ -161,6 +163,11 @@ export function createGameServer({
     socket.on('choose_seat', (payload, acknowledge) => {
       void respond(acknowledge, () =>
         seated(socket, rooms.chooseSeat(payload.roomCode, player.id, payload.seatIndex)));
+    });
+
+    socket.on('choose_partner', (payload, acknowledge) => {
+      void respond(acknowledge, () =>
+        seated(socket, rooms.choosePartner(payload.roomCode, player.id, payload.partnerId)));
     });
 
     socket.on('set_scoring_mode', (payload, acknowledge) => {

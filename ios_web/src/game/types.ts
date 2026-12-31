@@ -65,6 +65,7 @@ export type Room = {
   maxPlayers: number;
   targetScore: number;
   includeAceOfSpades?: boolean;
+  includeAces?: boolean;
   turnTimerSeconds?: number;
   roundNumber: number;
   roundWinnerId: string | null;

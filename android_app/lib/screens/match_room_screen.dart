@@ -150,7 +150,7 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
       },
       child: EffectsLayer(
         child: Scaffold(
-          backgroundColor: TableColors.green,
+          backgroundColor: context.spa.page,
           body: _isLobby
               ? TableLobby(
                   room: _room,

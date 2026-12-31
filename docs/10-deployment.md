@@ -16,7 +16,7 @@ The Flutter Android application may be distributed through Google Play or anothe
 
 ## 3.1 Updating the game
 
-The backend and the clients can be updated in any order: new clients work with the previous server, and the previous clients work with the new one. Until the server is updated, the new clients show no records or leaderboard. Restarting the server ends the matches being played, so pick a quiet moment. The steps are in [`../backend/deploy/ec2/README.md`](../backend/deploy/ec2/README.md).
+The backend and the clients can be updated in any order: new clients work with the previous server, and the previous clients work with the new one. Until the server is updated, the new clients show no records or leaderboard, cannot choose a 2v2 partner, and get the 35-card deck when they ask for a game without aces. Restarting the server ends the matches being played, so pick a quiet moment. The steps are in [`../backend/deploy/ec2/README.md`](../backend/deploy/ec2/README.md).
 
 Vercel's free Hobby plan is for personal, non-commercial use, so earning money with the game needs a paid plan.
 

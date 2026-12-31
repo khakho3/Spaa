@@ -12,22 +12,31 @@ import {
 import type { Rank } from '../src/game/types.js';
 import { card, cards } from './support/table.js';
 
+const standard = { includeAceOfSpades: false, includeAces: true };
 const ids = (hand: { id: string }[]) => hand.map(({ id }) => id).sort();
 
 test('GT-001 the standard deck has 35 unique cards and no Ace of Spades', () => {
-  const deck = createDeck();
+  const deck = createDeck(standard);
   assert.equal(new Set(ids(deck)).size, 35);
   assert.ok(!deck.some(({ id }) => id === '14_SPADES'));
 });
 
 test('GT-002 the optional deck adds the Ace of Spades', () => {
-  const deck = createDeck(true);
+  const deck = createDeck({ ...standard, includeAceOfSpades: true });
   assert.equal(new Set(ids(deck)).size, 36);
   assert.ok(deck.some(({ id }) => id === '14_SPADES'));
 });
 
+test('a game without aces has 32 cards, whatever the Ace of Spades setting says', () => {
+  for (const includeAceOfSpades of [false, true]) {
+    const deck = createDeck({ includeAceOfSpades, includeAces: false });
+    assert.equal(new Set(ids(deck)).size, 32);
+    assert.ok(!deck.some(({ rank }) => rank === 14));
+  }
+});
+
 test('shuffling keeps the cards but changes their order', () => {
-  const orders = new Set(Array.from({ length: 5 }, () => createDeck().map(({ id }) => id).join()));
+  const orders = new Set(Array.from({ length: 5 }, () => createDeck(standard).map(({ id }) => id).join()));
   assert.equal(orders.size, 5);
 });
 

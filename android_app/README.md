@@ -16,7 +16,8 @@ The app plays complete matches, online and offline:
 - Match screen with a ten-second shuffle, motion blur, particles, sound, and vibration. It follows the phone's "remove animations" setting.
 - Match summary with XP and rematch, a leaderboard, and a profile with rank and achievements.
 - Phones stay upright; tablets rotate.
-- Shared visual theme using forest green, cream, and gold.
+- Light and dark modes in forest green, cream, and gold. They follow the phone, or the player's own choice.
+- Partner choice in the lobby of a 2v2 table.
 - A playing-card fan logo and supplied card photos in the welcome, account-entry, and onboarding screens.
 
 Private rooms, Quick Match, and gameplay use the authenticated Socket.IO server in `../backend` by default. Room-code lookup shows the live table format and connected seats before joining. For offline layout previews, explicitly run with `--dart-define=SPAA_LOCAL_TABLE_PREVIEW=true`. Account authentication uses Supabase Auth. This workspace's Android config and backend environment both point to the same Supabase project, and the live Auth endpoint has been verified. The profile migration exists locally, but the remote project currently does not have `public.profiles` yet.

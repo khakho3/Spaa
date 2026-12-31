@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../game/progress.dart';
 import '../services/game_server_service.dart';
 import '../services/spa_auth_service.dart';
+import '../theme/appearance.dart';
 import '../theme/spa_theme.dart';
 import '../widgets/progress_pieces.dart';
 import 'entry_flow_screen.dart';
@@ -28,9 +29,9 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final server = this.server;
     return Scaffold(
-      backgroundColor: TableColors.green,
+      backgroundColor: context.spa.page,
       appBar: AppBar(
-        backgroundColor: TableColors.green,
+        backgroundColor: context.spa.page,
         title: const Text('Profile'),
       ),
       body: SafeArea(
@@ -51,6 +52,7 @@ class ProfileScreen extends StatelessWidget {
                 onPressed: () => AppEntryGate.openSignIn(context),
                 child: const Text('Sign in'),
               ),
+              const _AppearanceChoice(),
             ] else ...[
               ValueListenableBuilder(
                 valueListenable: server.profile,
@@ -62,7 +64,8 @@ class ProfileScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const _AppearanceChoice(),
+              const SizedBox(height: 22),
               OutlinedButton.icon(
                 onPressed: () => _signOut(context),
                 icon: const Icon(Icons.logout_rounded),
@@ -108,6 +111,36 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+class _AppearanceChoice extends StatelessWidget {
+  const _AppearanceChoice();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _SectionTitle('APPEARANCE'),
+      ValueListenableBuilder(
+        valueListenable: SpaAppearance.mode,
+        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: ThemeMode.system, label: Text('Phone')),
+            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+          ],
+          selected: {mode},
+          onSelectionChanged: (choice) => SpaAppearance.choose(choice.first),
+        ),
+      ),
+      const SizedBox(height: 7),
+      Text(
+        '“Phone” follows the light or dark setting of your phone.',
+        style: TextStyle(color: context.spa.muted, fontSize: 11.5),
+      ),
+    ],
+  );
+}
+
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text);
 
@@ -118,8 +151,8 @@ class _SectionTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(2, 20, 2, 9),
     child: Text(
       text,
-      style: const TextStyle(
-        color: TableColors.muted,
+      style: TextStyle(
+        color: context.spa.muted,
         fontSize: 11,
         fontWeight: FontWeight.w800,
         letterSpacing: 0.8,
@@ -141,9 +174,9 @@ class _PlayerCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: TableColors.panel,
+        color: context.spa.panel,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: TableColors.line),
+        border: Border.all(color: context.spa.line),
       ),
       child: Column(
         children: [
@@ -169,8 +202,8 @@ class _PlayerCard extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               '${profile.rank} · ${profile.xp} XP',
-              style: const TextStyle(
-                color: TableColors.gold,
+              style: TextStyle(
+                color: context.spa.accent,
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
               ),
@@ -193,26 +226,23 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: TableColors.panel,
+      color: context.spa.panel,
       borderRadius: BorderRadius.circular(13),
-      border: Border.all(color: TableColors.line),
+      border: Border.all(color: context.spa.line),
     ),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
           value,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: context.spa.text,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(color: TableColors.muted, fontSize: 10.5),
-        ),
+        Text(label, style: TextStyle(color: context.spa.muted, fontSize: 10.5)),
       ],
     ),
   );

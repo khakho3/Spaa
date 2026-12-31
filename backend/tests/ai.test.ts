@@ -28,6 +28,7 @@ function view(overrides: Partial<AiView> & { hand: AiView['hand'] }): AiView {
     turnOrder: ['ai', 'a', 'b'],
     pointsNeeded: { ai: 10, a: 10, b: 10 },
     includeAceOfSpades: false,
+    includeAces: true,
     ...overrides,
   };
 }

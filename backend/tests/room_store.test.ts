@@ -48,6 +48,59 @@ describe('the lobby', () => {
     rejects('GAME_ALREADY_STARTED', () => join(room.code, 'p2'));
   });
 
+  test('in Team 2v2 anyone may choose their partner, even at a full table', () => {
+    const store = new RoomStore();
+    const room = store.createRoom({
+      playerId: 'p0', playerName: 'P0', socketId: 's0', targetScore: 5, maxPlayers: 4, scoringMode: 'TEAM_2V2',
+    });
+    const join = (playerId: string) => store.joinRoom({
+      roomCode: room.code, playerId, playerName: playerId, socketId: playerId,
+    });
+    const seats = () => room.players.map(({ id, seatIndex, teamId }) => `${id}:${seatIndex}:${teamId}`);
+
+    // With room to spare, the partner moves to the open seat opposite.
+    join('p1');
+    store.choosePartner(room.code, 'p0', 'p1');
+    assert.deepEqual(seats(), ['p0:0:0', 'p1:2:0']);
+
+    // At a full table, the two others trade places.
+    join('p2');
+    join('p3');
+    assert.deepEqual(seats(), ['p0:0:0', 'p2:1:1', 'p1:2:0', 'p3:3:1']);
+    store.choosePartner(room.code, 'p3', 'p0');
+    assert.deepEqual(seats(), ['p2:0:0', 'p0:1:1', 'p1:2:0', 'p3:3:1']);
+
+    // Choosing the partner you already have changes nothing.
+    store.choosePartner(room.code, 'p3', 'p0');
+    assert.deepEqual(seats(), ['p2:0:0', 'p0:1:1', 'p1:2:0', 'p3:3:1']);
+
+    rejects('INVALID_PARTNER', () => store.choosePartner(room.code, 'p0', 'p0'));
+    rejects('INVALID_PARTNER', () => store.choosePartner(room.code, 'p0', 'p9'));
+    rejects('INVALID_PARTNER', () => store.choosePartner(room.code, 'p0', undefined as unknown as string));
+    assert.throws(() => store.choosePartner(room.code, 'p9', 'p0'), GameError);
+    store.setScoringMode(room.code, 'p0', 'INDIVIDUAL');
+    rejects('TEAM_MODE_REQUIRED', () => store.choosePartner(room.code, 'p0', 'p1'));
+    store.setScoringMode(room.code, 'p0', 'TEAM_2V2');
+    store.startRoom(room.code, 'p0');
+    rejects('SEAT_CHANGE_CLOSED', () => store.choosePartner(room.code, 'p0', 'p1'));
+  });
+
+  test('a table without aces deals none, and older clients keep the usual deck', () => {
+    const store = new RoomStore();
+    const create = (aces: object) => store.createRoom({
+      playerId: 'p0', playerName: 'P0', socketId: 's0', targetScore: 5, ...aces,
+    });
+    assert.equal(create({}).includeAces, true);
+    const room = create({ includeAces: false, includeAceOfSpades: true });
+    assert.equal(room.includeAceOfSpades, false);
+    store.joinRoom({ roomCode: room.code, playerId: 'p1', playerName: 'P1', socketId: 's1' });
+    store.startRoom(room.code, 'p0');
+    assert.equal(room.deck.length, 32);
+    assert.ok(!room.deck.some(({ rank }) => rank === 14));
+    assert.equal(roomView(room, 'p1').includeAces, false);
+    assert.equal(store.previewRoom(room.code).includeAces, false);
+  });
+
   test('a guest may leave, but the host closes the table instead', () => {
     const store = new RoomStore();
     const room = store.createRoom({

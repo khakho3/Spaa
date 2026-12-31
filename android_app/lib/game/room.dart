@@ -41,6 +41,30 @@ enum Suit {
       values.firstWhere((suit) => suit.code == code, orElse: () => spades);
 }
 
+/// Which aces are in the deck.
+enum AceRule {
+  none(32, 'No aces'),
+  noSpade(35, 'No A♠'),
+  all(36, 'All aces');
+
+  const AceRule(this.deckSize, this.title);
+
+  /// The usual deck, unless the table says otherwise.
+  factory AceRule.fromJson(Json json) => json['includeAces'] == false
+      ? none
+      : json['includeAceOfSpades'] == true
+      ? all
+      : noSpade;
+
+  final int deckSize;
+  final String title;
+
+  Json toJson() => {
+    'includeAces': this != none,
+    'includeAceOfSpades': this == all,
+  };
+}
+
 class SpaCard {
   const SpaCard({required this.id, required this.rank, required this.suit});
 
@@ -302,7 +326,7 @@ class Room {
       isTeamGame = json['scoringMode'] == 'TEAM_2V2',
       maxPlayers = _int(json['maxPlayers'], 2),
       targetScore = _int(json['targetScore'], 10),
-      includeAceOfSpades = json['includeAceOfSpades'] == true,
+      aces = AceRule.fromJson(json),
       turnTimerSeconds = _int(json['turnTimerSeconds']),
       roundNumber = _int(json['roundNumber'], 1),
       roundWinnerId = _maybeText(json['roundWinnerId']),
@@ -351,7 +375,7 @@ class Room {
   final bool isTeamGame;
   final int maxPlayers;
   final int targetScore;
-  final bool includeAceOfSpades;
+  final AceRule aces;
 
   /// 0 when the table plays without a timer.
   final int turnTimerSeconds;
@@ -397,7 +421,7 @@ class Room {
   /// The server's clock when it sent this, for phones whose own clock is wrong.
   final int? serverTime;
 
-  int get deckSize => includeAceOfSpades ? 36 : 35;
+  int get deckSize => aces.deckSize;
   bool get isHost => hostId == myPlayerId;
   TablePlayer? get me => playerWith(myPlayerId);
   TablePlayer? playerWith(String? id) =>

@@ -67,11 +67,11 @@ class MatchView extends StatelessWidget {
       // The table has a fixed amount of room; very large text would push cards off.
       maxScaleFactor: 1.15,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0, -0.4),
+            center: const Alignment(0, -0.4),
             radius: 0.95,
-            colors: [Color(0xFF0B5643), TableColors.green],
+            colors: [context.spa.pageGlow, context.spa.page],
           ),
         ),
         child: SafeArea(
@@ -123,10 +123,10 @@ class _MatchBar extends StatelessWidget {
     height: 38,
     child: Row(
       children: [
-        const SuitText(
+        SuitText(
           '♠ SPA',
           style: TextStyle(
-            color: TableColors.gold,
+            color: context.spa.accent,
             fontSize: 16,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.4,
@@ -139,8 +139,8 @@ class _MatchBar extends StatelessWidget {
             ' · FIRST TO ${room.targetScore}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: TableColors.muted,
+            style: TextStyle(
+              color: context.spa.muted,
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
@@ -151,7 +151,7 @@ class _MatchBar extends StatelessWidget {
         TextButton(
           onPressed: onLeave,
           style: TextButton.styleFrom(
-            foregroundColor: TableColors.gold,
+            foregroundColor: context.spa.accent,
             minimumSize: const Size(0, 34),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             textStyle: const TextStyle(
@@ -242,8 +242,8 @@ class _ScoreTile extends StatelessWidget {
       name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: TableColors.gold,
+      style: TextStyle(
+        color: context.spa.accent,
         fontSize: 11,
         fontWeight: FontWeight.w800,
         height: 1.2,
@@ -253,11 +253,7 @@ class _ScoreTile extends StatelessWidget {
       detail ?? '',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: TableColors.muted,
-        fontSize: 9,
-        height: 1.2,
-      ),
+      style: TextStyle(color: context.spa.muted, fontSize: 9, height: 1.2),
     );
     final points = TweenAnimationBuilder<double>(
       key: ValueKey(score),
@@ -268,12 +264,12 @@ class _ScoreTile extends StatelessWidget {
           Transform.scale(scale: scale, child: child),
       child: Text(
         '$score',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: context.spa.text,
           fontSize: 20,
           fontWeight: FontWeight.w800,
           height: 1,
-          fontFeatures: [FontFeature.tabularFigures()],
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
@@ -282,9 +278,11 @@ class _ScoreTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 3),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: TableColors.panel,
+        color: context.spa.panel,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isMine ? TableColors.gold : TableColors.line),
+        border: Border.all(
+          color: isMine ? context.spa.accent : context.spa.line,
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Stack(
@@ -334,7 +332,7 @@ class _ScoreTile extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.centerLeft,
                 widthFactor: (score / target).clamp(0.0, 1.0),
-                child: const ColoredBox(color: TableColors.gold),
+                child: ColoredBox(color: context.spa.accent),
               ),
             ),
           ],

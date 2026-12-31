@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../effects/card_art.dart';
-import '../game/room.dart' show Suit;
+import '../game/room.dart' show AceRule, Suit;
 import '../services/game_server_service.dart';
+import '../theme/spa_theme.dart';
 import '../widgets/spa_setup_widgets.dart';
 import 'table_lobby_screen.dart';
 
-const _createGreen = spaSetupGreen;
-const _createMuted = spaSetupMuted;
-const _createGold = spaSetupGold;
 const _localTablePreview = bool.fromEnvironment(
   'SPAA_LOCAL_TABLE_PREVIEW',
   defaultValue: false,
@@ -28,7 +26,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   final _target = TextEditingController(text: '10');
   int _players = 4;
   String _mode = 'TEAM_2V2';
-  bool _includeAce = false;
+  AceRule _aces = AceRule.noSpade;
   int _timerSeconds = 12;
   bool _creating = false;
 
@@ -98,7 +96,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             roomCode: TableLobbyScreen.generatePreviewCode(),
             playerCount: _players,
             format: format,
-            deckCount: _includeAce ? 36 : 35,
+            deckCount: _aces.deckSize,
             targetScore: _targetScore,
           ),
         ),
@@ -112,7 +110,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         _targetScore,
         maxPlayers: _players,
         scoringMode: _players == 4 ? _mode : 'INDIVIDUAL',
-        includeAceOfSpades: _includeAce,
+        aces: _aces,
         turnTimerSeconds: _timerSeconds,
       );
     } on GameServerException catch (error) {
@@ -141,11 +139,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     ),
   );
 
-  Widget _sectionLabel(
-    String text,
-    double scale, {
-    Color color = _createMuted,
-  }) => SpaSetupLabel(text: text, scale: scale, color: color);
+  Widget _sectionLabel(String text, double scale, {Color? color}) =>
+      SpaSetupLabel(text: text, scale: scale, color: color);
 
   Widget _formatCard(
     String title,
@@ -333,7 +328,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _createGreen,
+      backgroundColor: context.spa.page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) {
@@ -346,7 +341,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             final scale = (widthScale * 1.08 * heightScale)
                 .clamp(0.98, 1.24)
                 .toDouble();
-            final deckCount = _includeAce ? 36 : 35;
+            final deckCount = _aces.deckSize;
             final format = _players == 4
                 ? (_mode == 'TEAM_2V2' ? '2v2' : '1v3')
                 : _players.toString() + 'P';
@@ -368,7 +363,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             'Create Table',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: Colors.white,
+                              color: context.spa.text,
                               fontSize: 17 * scale,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -0.3,
@@ -412,10 +407,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                       vertical: 5 * scale,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF082D24),
+                                      color: context.spa.panel,
                                       borderRadius: BorderRadius.circular(18),
                                       border: Border.all(
-                                        color: _createGold.withValues(
+                                        color: context.spa.accent.withValues(
                                           alpha: 0.32,
                                         ),
                                       ),
@@ -423,7 +418,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                     child: Text(
                                       '$deckCount Cards  |  $format  |  $_targetScore Pts',
                                       style: TextStyle(
-                                        color: _createGold,
+                                        color: context.spa.accent,
                                         fontSize: 9.5 * scale,
                                         fontWeight: FontWeight.w900,
                                       ),
@@ -480,17 +475,17 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                 ),
                                 SizedBox(height: 9 * scale),
                                 _sectionLabel(
-                                  'Ace of Spades (A+)',
+                                  'Aces in the Deck',
                                   scale,
-                                  color: Colors.white,
+                                  color: context.spa.text,
                                 ),
                                 SizedBox(height: 6 * scale),
                                 SpaAceSelector(
-                                  includeAceOfSpades: _includeAce,
+                                  aces: _aces,
                                   scale: scale,
-                                  onChanged: (include) {
+                                  onChanged: (rule) {
                                     if (!_creating) {
-                                      setState(() => _includeAce = include);
+                                      setState(() => _aces = rule);
                                     }
                                   },
                                 ),
@@ -514,7 +509,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                       child: _sectionLabel(
                                         'Turn Timer',
                                         scale,
-                                        color: Colors.white,
+                                        color: context.spa.text,
                                       ),
                                     ),
                                     _timerChoice(12, scale),
@@ -543,10 +538,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     height: 43 * scale,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: _createGold,
-                        foregroundColor: _createGreen,
-                        disabledBackgroundColor: _createGold,
-                        disabledForegroundColor: _createGreen,
+                        backgroundColor: TableColors.gold,
+                        foregroundColor: TableColors.green,
+                        disabledBackgroundColor: TableColors.gold,
+                        disabledForegroundColor: TableColors.green,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14 * scale),
                         ),
@@ -560,7 +555,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                 ? 'Creating table...'
                                 : 'Create Table & Get Code',
                             style: TextStyle(
-                              color: _createGreen,
+                              color: TableColors.green,
                               fontSize: 12 * scale,
                               fontWeight: FontWeight.w900,
                             ),
@@ -572,7 +567,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                   height: 15 * scale,
                                   child: const CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: _createGreen,
+                                    color: TableColors.green,
                                   ),
                                 )
                               : Icon(

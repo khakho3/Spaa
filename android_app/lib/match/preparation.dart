@@ -195,7 +195,7 @@ class _PreparationState extends State<Preparation> {
                   onPressed: widget.isBusy
                       ? null
                       : () => widget.act(widget.session.reassembleDeck),
-                  style: matchButtonStyle(),
+                  style: matchButtonStyle(context),
                   child: const Text('Place remaining packet on top'),
                 ),
               Countdown(
@@ -220,17 +220,17 @@ class _PreparationState extends State<Preparation> {
     Widget count(int number, String what) => Text.rich(
       TextSpan(
         text: '$number',
-        style: const TextStyle(
-          color: TableColors.gold,
+        style: TextStyle(
+          color: context.spa.accent,
           fontSize: 18,
           fontWeight: FontWeight.w800,
-          fontFeatures: [FontFeature.tabularFigures()],
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
         children: [
           TextSpan(
             text: ' $what',
-            style: const TextStyle(
-              color: TableColors.muted,
+            style: TextStyle(
+              color: context.spa.muted,
               fontSize: 12,
               fontWeight: FontWeight.w400,
             ),
@@ -254,8 +254,8 @@ class _PreparationState extends State<Preparation> {
           min: 1,
           max: cards - 1,
           divisions: cards - 2,
-          activeColor: TableColors.gold,
-          inactiveColor: TableColors.line,
+          activeColor: context.spa.accent,
+          inactiveColor: context.spa.line,
           semanticFormatterCallback: (value) =>
               '${value.round()} cards to lift from the top',
           onChanged: (value) => setState(() => _cutChoice = value.round()),
@@ -265,7 +265,7 @@ class _PreparationState extends State<Preparation> {
             Expanded(
               child: FilledButton(
                 onPressed: widget.isBusy ? null : () => cut(null),
-                style: matchButtonStyle(isPrimary: false),
+                style: matchButtonStyle(context, isPrimary: false),
                 child: const Text('Tap · no cut'),
               ),
             ),
@@ -273,7 +273,7 @@ class _PreparationState extends State<Preparation> {
             Expanded(
               child: FilledButton(
                 onPressed: widget.isBusy ? null : () => cut(_cutChoice),
-                style: matchButtonStyle(),
+                style: matchButtonStyle(context),
                 child: Text('Lift $_cutChoice cards'),
               ),
             ),
@@ -314,10 +314,10 @@ class QuietNote extends StatelessWidget {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: TableColors.muted,
+      style: TextStyle(
+        color: context.spa.muted,
         fontSize: 12,
-        fontFeatures: [FontFeature.tabularFigures()],
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     ),
   );
@@ -373,8 +373,8 @@ class _ShuffleMovesState extends State<_ShuffleMoves> {
                             1.0,
                           ),
                           minHeight: 4,
-                          color: TableColors.gold,
-                          backgroundColor: TableColors.line,
+                          color: context.spa.accent,
+                          backgroundColor: context.spa.line,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -383,10 +383,10 @@ class _ShuffleMovesState extends State<_ShuffleMoves> {
                         maxLines: 1,
                         style: TextStyle(
                           color: done >= move.start + move.seconds
-                              ? const Color(0xFFC9B06A)
+                              ? context.spa.text
                               : done >= move.start
-                              ? TableColors.gold
-                              : const Color(0xFF7FA595),
+                              ? context.spa.accent
+                              : context.spa.muted,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                         ),

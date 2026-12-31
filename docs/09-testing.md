@@ -9,7 +9,7 @@ This document defines the proposed verification scenarios for rules, multiplayer
 | ID | Scenario | Expected result |
 |---|---|---|
 | GT-001 | Build the standard deck | 35 unique cards; Ace of Spades excluded. |
-| GT-002 | Build the optional deck | 36 unique cards; Ace of Spades included. |
+| GT-002 | Build the optional decks | 36 unique cards with the Ace of Spades included; 32 unique cards and no ace without aces. |
 | GT-003 | Deal to two players | Each receives five cards. |
 | GT-004 | Deal to three players | Each receives five cards. |
 | GT-005 | Deal to four players | Each receives five cards. |

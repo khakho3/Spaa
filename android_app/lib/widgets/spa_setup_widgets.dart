@@ -1,50 +1,54 @@
 import 'package:flutter/material.dart';
 
-const spaSetupGreen = Color(0xFF063D31);
-const spaSetupGold = Color(0xFFFFC21C);
-const spaSetupMuted = Color(0xFF9BC8B5);
+import '../effects/card_art.dart';
+import '../game/room.dart' show AceRule;
+import '../theme/spa_theme.dart';
 
 const spaSetupEyebrowStyle = TextStyle(
-  color: spaSetupMuted,
   fontSize: 10,
   fontWeight: FontWeight.w800,
   letterSpacing: 0.6,
 );
 
-TextStyle spaSetupEyebrowTextStyle(
-  double scale, {
-  Color color = spaSetupMuted,
-}) => spaSetupEyebrowStyle.copyWith(color: color, fontSize: 11.5 * scale);
-
-TextStyle spaSetupCardTitleStyle(double scale, {Color color = Colors.white}) =>
+TextStyle spaSetupCardTitleStyle(BuildContext context, double scale) =>
     TextStyle(
-      color: color,
+      color: context.spa.text,
       fontSize: 13 * scale,
       fontWeight: FontWeight.w800,
       height: 1,
     );
 
 TextStyle spaSetupCardSubtitleStyle(
+  BuildContext context,
   double scale, {
-  Color color = spaSetupMuted,
-}) => TextStyle(color: color, fontSize: 10 * scale, height: 1);
+  Color? color,
+}) => TextStyle(
+  color: color ?? context.spa.muted,
+  fontSize: 10 * scale,
+  height: 1,
+);
 
 class SpaSetupLabel extends StatelessWidget {
   const SpaSetupLabel({
     required this.text,
     required this.scale,
-    this.color = spaSetupMuted,
+    this.color,
     super.key,
   });
 
   final String text;
   final double scale;
-  final Color color;
+
+  /// Null for the quiet colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
-    style: spaSetupEyebrowTextStyle(scale, color: color),
+    style: spaSetupEyebrowStyle.copyWith(
+      color: color ?? context.spa.muted,
+      fontSize: 11.5 * scale,
+    ),
   );
 }
 
@@ -77,9 +81,9 @@ class SpaRoundButton extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF3C705B)),
+          border: Border.all(color: context.spa.ring),
         ),
-        child: Icon(icon, color: spaSetupGold, size: size * 0.53),
+        child: Icon(icon, color: context.spa.accent, size: size * 0.53),
       ),
     ),
   );
@@ -106,7 +110,7 @@ class SpaFormatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF0D4F3E) : const Color(0xFF0A382D),
+      color: selected ? context.spa.optionSelected : context.spa.option,
       borderRadius: BorderRadius.circular(15 * scale),
       child: InkWell(
         onTap: onTap,
@@ -122,7 +126,7 @@ class SpaFormatCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15 * scale),
             border: Border.all(
-              color: selected ? spaSetupGold : const Color(0xFF1C5945),
+              color: selected ? context.spa.accent : context.spa.line,
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -136,10 +140,14 @@ class SpaFormatCard extends StatelessWidget {
                     height: 23 * scale,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: spaSetupGold.withValues(alpha: 0.12),
+                      color: context.spa.accent.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(icon, color: spaSetupGold, size: 15 * scale),
+                    child: Icon(
+                      icon,
+                      color: context.spa.accent,
+                      size: 15 * scale,
+                    ),
                   ),
                   const Spacer(),
                   if (selected)
@@ -149,13 +157,13 @@ class SpaFormatCard extends StatelessWidget {
                         vertical: 3 * scale,
                       ),
                       decoration: BoxDecoration(
-                        color: spaSetupGold,
+                        color: TableColors.gold,
                         borderRadius: BorderRadius.circular(9 * scale),
                       ),
                       child: Text(
                         'ACTIVE',
                         style: TextStyle(
-                          color: spaSetupGreen,
+                          color: TableColors.green,
                           fontSize: 8 * scale,
                           fontWeight: FontWeight.w900,
                         ),
@@ -168,14 +176,14 @@ class SpaFormatCard extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: spaSetupCardTitleStyle(scale),
+                style: spaSetupCardTitleStyle(context, scale),
               ),
               SizedBox(height: 3 * scale),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: spaSetupCardSubtitleStyle(scale),
+                style: spaSetupCardSubtitleStyle(context, scale),
               ),
             ],
           ),
@@ -187,15 +195,15 @@ class SpaFormatCard extends StatelessWidget {
 
 class SpaAceSelector extends StatelessWidget {
   const SpaAceSelector({
-    required this.includeAceOfSpades,
+    required this.aces,
     required this.scale,
     required this.onChanged,
     super.key,
   });
 
-  final bool includeAceOfSpades;
+  final AceRule aces;
   final double scale;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<AceRule> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -203,28 +211,21 @@ class SpaAceSelector extends StatelessWidget {
       height: 36 * scale,
       padding: EdgeInsets.all(3 * scale),
       decoration: BoxDecoration(
-        color: const Color(0xFF0A382D),
+        color: context.spa.option,
         borderRadius: BorderRadius.circular(20 * scale),
-        border: Border.all(color: const Color(0xFF1C5945)),
+        border: Border.all(color: context.spa.line),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _SpaAceOption(
-              title: 'No A+ (35)',
-              selected: !includeAceOfSpades,
-              scale: scale,
-              onTap: () => onChanged(false),
+          for (final rule in AceRule.values)
+            Expanded(
+              child: _SpaAceOption(
+                title: '${rule.title} (${rule.deckSize})',
+                selected: rule == aces,
+                scale: scale,
+                onTap: () => onChanged(rule),
+              ),
             ),
-          ),
-          Expanded(
-            child: _SpaAceOption(
-              title: 'With A+ (36)',
-              selected: includeAceOfSpades,
-              scale: scale,
-              onTap: () => onChanged(true),
-            ),
-          ),
         ],
       ),
     );
@@ -251,13 +252,13 @@ class _SpaAceOption extends StatelessWidget {
     child: Container(
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: selected ? spaSetupGold : Colors.transparent,
+        color: selected ? TableColors.gold : Colors.transparent,
         borderRadius: BorderRadius.circular(17 * scale),
       ),
-      child: Text(
+      child: SuitText(
         title,
         style: TextStyle(
-          color: selected ? spaSetupGreen : spaSetupMuted,
+          color: selected ? TableColors.green : context.spa.muted,
           fontSize: 10.5 * scale,
           fontWeight: FontWeight.w800,
         ),
@@ -290,9 +291,9 @@ class SpaWinningTargetPanel extends StatelessWidget {
         6 * scale,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFF0A382D),
+        color: context.spa.option,
         borderRadius: BorderRadius.circular(15 * scale),
-        border: Border.all(color: const Color(0xFF1C5945)),
+        border: Border.all(color: context.spa.line),
       ),
       child: Column(
         children: [
@@ -302,7 +303,7 @@ class SpaWinningTargetPanel extends StatelessWidget {
                 child: Text(
                   'Winning Target',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: context.spa.text,
                     fontSize: 13 * scale,
                     fontWeight: FontWeight.w800,
                   ),
@@ -317,13 +318,13 @@ class SpaWinningTargetPanel extends StatelessWidget {
                     vertical: 4 * scale,
                   ),
                   decoration: BoxDecoration(
-                    color: spaSetupGold,
+                    color: TableColors.gold,
                     borderRadius: BorderRadius.circular(11 * scale),
                   ),
                   child: Text(
                     '$targetScore Pts',
                     style: TextStyle(
-                      color: spaSetupGreen,
+                      color: TableColors.green,
                       fontSize: 10.5 * scale,
                       fontWeight: FontWeight.w900,
                     ),
@@ -343,8 +344,8 @@ class SpaWinningTargetPanel extends StatelessWidget {
               max: 100,
               divisions: 95,
               value: targetScore.clamp(5, 100).toDouble(),
-              activeColor: spaSetupGold,
-              inactiveColor: const Color(0xFF4B7969),
+              activeColor: context.spa.accent,
+              inactiveColor: context.spa.ring,
               onChanged: onChanged,
             ),
           ),
@@ -355,11 +356,17 @@ class SpaWinningTargetPanel extends StatelessWidget {
               children: [
                 Text(
                   '5',
-                  style: TextStyle(color: spaSetupMuted, fontSize: 11 * scale),
+                  style: TextStyle(
+                    color: context.spa.muted,
+                    fontSize: 11 * scale,
+                  ),
                 ),
                 Text(
                   '100',
-                  style: TextStyle(color: spaSetupMuted, fontSize: 10 * scale),
+                  style: TextStyle(
+                    color: context.spa.muted,
+                    fontSize: 10 * scale,
+                  ),
                 ),
               ],
             ),
@@ -388,7 +395,7 @@ class SpaTimerChoice extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: 4 * scale),
     child: Material(
-      color: selected ? spaSetupGold : const Color(0xFF0A382D),
+      color: selected ? TableColors.gold : context.spa.option,
       borderRadius: BorderRadius.circular(12 * scale),
       child: InkWell(
         onTap: onTap,
@@ -401,7 +408,7 @@ class SpaTimerChoice extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? spaSetupGreen : spaSetupMuted,
+              color: selected ? TableColors.green : context.spa.muted,
               fontSize: 10 * scale,
               fontWeight: FontWeight.w800,
             ),

@@ -103,8 +103,8 @@ class _PlayAreaState extends State<PlayArea> {
                   ? 'Your partner’s table is done'
                   : 'Your partner’s table is on trick '
                         '${partnerTable.trickNumber} of $tricksPerRound',
-              style: const TextStyle(
-                color: TableColors.muted,
+              style: TextStyle(
+                color: context.spa.muted,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
@@ -156,7 +156,7 @@ class _Prompt extends StatelessWidget {
           ? Colors.white
           : view.myTurn
           ? TableColors.input
-          : const Color(0xFFD3E6DC);
+          : context.spa.text;
       final line = AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         constraints: const BoxConstraints(minHeight: 36),
@@ -166,7 +166,7 @@ class _Prompt extends StatelessWidget {
               ? TableColors.danger
               : view.myTurn
               ? TableColors.gold
-              : const Color(0xAA05271F),
+              : context.spa.well,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(

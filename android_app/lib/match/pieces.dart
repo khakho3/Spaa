@@ -323,7 +323,7 @@ class SoundButton extends StatelessWidget {
       tooltip: isOn ? 'Mute sound' : 'Turn sound on',
       visualDensity: VisualDensity.compact,
       iconSize: 19,
-      color: isOn ? TableColors.gold : const Color(0xFF809A8E),
+      color: isOn ? context.spa.accent : context.spa.muted,
       icon: Icon(isOn ? Icons.volume_up_rounded : Icons.volume_off_rounded),
     ),
   );
@@ -343,17 +343,17 @@ class MatchNote extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: isCalm ? TableColors.panel : const Color(0xFF173B2B),
+        color: isCalm ? context.spa.panel : context.spa.highlight,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
-          color: isCalm ? TableColors.line : const Color(0xFF80621D),
+          color: isCalm ? context.spa.line : context.spa.accentLine,
         ),
       ),
       child: Text(
         text,
         textAlign: TextAlign.center,
         style: TextStyle(
-          color: isCalm ? TableColors.muted : TableColors.gold,
+          color: isCalm ? context.spa.muted : context.spa.accent,
           fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
@@ -362,25 +362,28 @@ class MatchNote extends StatelessWidget {
   );
 }
 
-ButtonStyle matchButtonStyle({bool isPrimary = true}) => FilledButton.styleFrom(
-  backgroundColor: isPrimary ? TableColors.gold : TableColors.panel,
-  foregroundColor: isPrimary ? TableColors.input : TableColors.gold,
-  disabledBackgroundColor: isPrimary
-      ? TableColors.gold.withValues(alpha: 0.45)
-      : TableColors.panel,
-  disabledForegroundColor: TableColors.input.withValues(alpha: 0.75),
-  side: isPrimary ? null : const BorderSide(color: Color(0xFF85631C)),
-  minimumSize: const Size.fromHeight(46),
-  padding: const EdgeInsets.symmetric(horizontal: 12),
-  textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-);
+ButtonStyle matchButtonStyle(BuildContext context, {bool isPrimary = true}) =>
+    FilledButton.styleFrom(
+      backgroundColor: isPrimary ? TableColors.gold : context.spa.panel,
+      foregroundColor: isPrimary ? TableColors.input : context.spa.accent,
+      disabledBackgroundColor: isPrimary
+          ? TableColors.gold.withValues(alpha: 0.45)
+          : context.spa.panel,
+      disabledForegroundColor: isPrimary
+          ? TableColors.input.withValues(alpha: 0.75)
+          : context.spa.muted,
+      side: isPrimary ? null : BorderSide(color: context.spa.accentLine),
+      minimumSize: const Size.fromHeight(46),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+    );
 
 /// Every finished trick of the round, for anyone who wants to check it.
 Future<void> showPlayedCards(BuildContext context, List<Trick> tricks) =>
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: TableColors.panel,
+      backgroundColor: context.spa.panel,
       showDragHandle: true,
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 460),
@@ -393,20 +396,20 @@ Future<void> showPlayedCards(BuildContext context, List<Trick> tricks) =>
             shrinkWrap: true,
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
             children: [
-              const Text(
+              Text(
                 'Played cards',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: context.spa.text,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               if (tricks.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
                   child: Text(
                     'No trick has been finished yet.',
-                    style: TextStyle(color: TableColors.muted),
+                    style: TextStyle(color: context.spa.muted),
                   ),
                 ),
               for (final trick in tricks) _TrickRecord(trick),
@@ -426,7 +429,7 @@ class _TrickRecord extends StatelessWidget {
     margin: const EdgeInsets.only(top: 9),
     padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
     decoration: BoxDecoration(
-      color: const Color(0xFF052F27),
+      color: context.spa.row,
       borderRadius: BorderRadius.circular(12),
     ),
     child: Column(
@@ -435,8 +438,8 @@ class _TrickRecord extends StatelessWidget {
         Text(
           'Trick ${trick.trickNumber} · ${trick.winnerName} won'
           '${trick.points > 0 ? ' · +${trick.points}' : ''}',
-          style: const TextStyle(
-            color: TableColors.gold,
+          style: TextStyle(
+            color: context.spa.accent,
             fontSize: 12,
             fontWeight: FontWeight.w800,
           ),
@@ -450,18 +453,15 @@ class _TrickRecord extends StatelessWidget {
                   child: Text(
                     play.playerName,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: TableColors.muted,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: context.spa.muted, fontSize: 13),
                   ),
                 ),
                 SuitText(
                   play.card.label,
                   style: TextStyle(
                     color: play.card.suit.isRed
-                        ? const Color(0xFFFF8D8F)
-                        : Colors.white,
+                        ? context.spa.negative
+                        : context.spa.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),

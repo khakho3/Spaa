@@ -8,6 +8,7 @@ import '../game/progress.dart';
 import '../game/room.dart' show Suit;
 import '../services/game_server_service.dart';
 import '../services/spa_auth_service.dart';
+import '../theme/appearance.dart';
 import '../theme/spa_theme.dart';
 import '../widgets/progress_pieces.dart';
 import 'create_room_screen.dart';
@@ -17,9 +18,6 @@ import 'leaderboard_tab.dart';
 import 'match_room_screen.dart';
 import 'profile_screen.dart';
 import 'quick_match_screen.dart';
-
-const _lobbyGold = TableColors.gold;
-const _lobbyGreen = TableColors.green;
 
 /// The home screen holds the player's one connection to the game server, and opens
 /// the table whenever they have a seat at one.
@@ -108,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _lobbyGreen,
+      backgroundColor: context.spa.page,
       body: switch (_selectedIndex) {
         0 => _HomeTab(
           server: _server,
@@ -190,23 +188,23 @@ class _HomeTab extends StatelessWidget {
                 if (server == null)
                   _HomeNote(
                     onTap: onSignIn,
-                    child: const Text.rich(
+                    child: Text.rich(
                       TextSpan(
                         text: 'Playing as a guest. ',
                         children: [
                           TextSpan(
                             text: 'Sign in',
                             style: TextStyle(
-                              color: TableColors.gold,
+                              color: context.spa.accent,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          TextSpan(
+                          const TextSpan(
                             text: ' to play with friends and keep your wins.',
                           ),
                         ],
                       ),
-                      style: TextStyle(color: TableColors.muted, fontSize: 12),
+                      style: TextStyle(color: context.spa.muted, fontSize: 12),
                     ),
                   )
                 else if (profile != null)
@@ -257,7 +255,7 @@ class _HomeNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: TableColors.panel,
+    color: context.spa.panel,
     borderRadius: BorderRadius.circular(15),
     child: InkWell(
       onTap: onTap,
@@ -267,7 +265,7 @@ class _HomeNote extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: TableColors.line),
+          border: Border.all(color: context.spa.line),
         ),
         child: child,
       ),
@@ -295,8 +293,8 @@ class _GoalCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   profile.rank,
-                  style: const TextStyle(
-                    color: TableColors.gold,
+                  style: TextStyle(
+                    color: context.spa.accent,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
@@ -305,8 +303,8 @@ class _GoalCard extends StatelessWidget {
               if (profile.streak > 1)
                 Text(
                   '${profile.streak} wins in a row',
-                  style: const TextStyle(
-                    color: Color(0xFF6FDCA9),
+                  style: TextStyle(
+                    color: context.spa.positive,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -332,8 +330,8 @@ class _GoalCard extends StatelessWidget {
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: context.spa.text,
                 fontSize: 11.5,
                 height: 1.25,
               ),
@@ -433,6 +431,7 @@ class _PlayerHeader extends StatelessWidget {
     final name = SpaAuthService.playerName;
     final wins = profile?.matchesWon;
     final isSoundOn = SpaFeedback.isOn.value;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       height: 43,
       child: Row(
@@ -457,8 +456,8 @@ class _PlayerHeader extends StatelessWidget {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: context.spa.text,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -477,8 +476,8 @@ class _PlayerHeader extends StatelessWidget {
                               : isConnected
                               ? 'Online'
                               : 'Connecting…',
-                          style: const TextStyle(
-                            color: Color(0xFF9AC7B5),
+                          style: TextStyle(
+                            color: context.spa.muted,
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
@@ -500,12 +499,18 @@ class _PlayerHeader extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           _HeaderButton(
+            icon: isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            label: isDark ? 'Use light mode' : 'Use dark mode',
+            onTap: () => SpaAppearance.toggle(context),
+          ),
+          const SizedBox(width: 5),
+          _HeaderButton(
             label: 'How to play',
             onTap: onOpenHowToPlay,
-            child: const Text(
+            child: Text(
               '?',
               style: TextStyle(
-                color: _lobbyGold,
+                color: context.spa.accent,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -534,12 +539,12 @@ class _Avatar extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: SpaColors.forest,
-          border: Border.all(color: _lobbyGold, width: 1.2),
+          border: Border.all(color: TableColors.gold, width: 1.2),
         ),
         child: Text(
           name.characters.first.toUpperCase(),
           style: const TextStyle(
-            color: _lobbyGold,
+            color: TableColors.gold,
             fontSize: 15,
             fontWeight: FontWeight.w800,
           ),
@@ -554,7 +559,7 @@ class _Avatar extends StatelessWidget {
           decoration: BoxDecoration(
             color: isOnline ? SpaColors.leaf : const Color(0xFF7A8A82),
             shape: BoxShape.circle,
-            border: Border.all(color: _lobbyGreen, width: 1.5),
+            border: Border.all(color: context.spa.page, width: 1.5),
           ),
         ),
       ),
@@ -571,19 +576,19 @@ class _WinsBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
-      color: _lobbyGold.withValues(alpha: 0.1),
+      color: context.spa.accent.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: _lobbyGold.withValues(alpha: 0.6)),
+      border: Border.all(color: context.spa.accent.withValues(alpha: 0.6)),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.emoji_events_rounded, size: 9, color: _lobbyGold),
+        Icon(Icons.emoji_events_rounded, size: 9, color: context.spa.accent),
         const SizedBox(width: 2),
         Text(
           wins == 1 ? '1 WIN' : '$wins WINS',
-          style: const TextStyle(
-            color: _lobbyGold,
+          style: TextStyle(
+            color: context.spa.accent,
             fontSize: 8.5,
             fontWeight: FontWeight.w800,
           ),
@@ -619,10 +624,12 @@ class _HeaderButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white.withValues(alpha: 0.035),
-            border: Border.all(color: _lobbyGold.withValues(alpha: 0.52)),
+            color: context.spa.option.withValues(alpha: 0.5),
+            border: Border.all(
+              color: context.spa.accent.withValues(alpha: 0.52),
+            ),
           ),
-          child: child ?? Icon(icon, color: _lobbyGold, size: 16),
+          child: child ?? Icon(icon, color: context.spa.accent, size: 16),
         ),
       ),
     );
@@ -642,10 +649,10 @@ class _LobbyArtwork extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           'SPA',
           style: TextStyle(
-            color: _lobbyGold,
+            color: context.spa.accent,
             fontSize: 31,
             fontWeight: FontWeight.w900,
             height: 1,
@@ -653,10 +660,10 @@ class _LobbyArtwork extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'GHANA MULTIPLAYER CARDS',
           style: TextStyle(
-            color: _lobbyGold,
+            color: context.spa.accent,
             fontSize: 9,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.7,
@@ -803,7 +810,7 @@ class _QuickMatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _lobbyGold,
+      color: TableColors.gold,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -826,7 +833,7 @@ class _QuickMatchCard extends StatelessWidget {
                             const Text(
                               'Quick Match',
                               style: TextStyle(
-                                color: _lobbyGreen,
+                                color: TableColors.green,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
                                 height: 1.05,
@@ -836,7 +843,9 @@ class _QuickMatchCard extends StatelessWidget {
                             Text(
                               'Play the AI right away',
                               style: TextStyle(
-                                color: _lobbyGreen.withValues(alpha: 0.82),
+                                color: TableColors.green.withValues(
+                                  alpha: 0.82,
+                                ),
                                 fontSize: 10,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -849,12 +858,12 @@ class _QuickMatchCard extends StatelessWidget {
                         height: 25,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: _lobbyGreen.withValues(alpha: 0.12),
+                          color: TableColors.green.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.bolt_rounded,
-                          color: _lobbyGreen,
+                          color: TableColors.green,
                           size: 16,
                         ),
                       ),
@@ -867,7 +876,7 @@ class _QuickMatchCard extends StatelessWidget {
                   child: FilledButton(
                     onPressed: onTap,
                     style: FilledButton.styleFrom(
-                      backgroundColor: _lobbyGreen,
+                      backgroundColor: TableColors.green,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 0),
                       minimumSize: Size.zero,
@@ -917,7 +926,7 @@ class _LobbyActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SpaColors.forest,
+      color: context.spa.card,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -926,7 +935,7 @@ class _LobbyActionCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(9, 9, 9, 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: const Color(0xFF1E624A)),
+            border: Border.all(color: context.spa.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -938,17 +947,17 @@ class _LobbyActionCard extends StatelessWidget {
                     height: 22,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: _lobbyGold.withValues(alpha: 0.12),
+                      color: context.spa.accent.withValues(alpha: 0.12),
                       border: Border.all(
-                        color: _lobbyGold.withValues(alpha: 0.4),
+                        color: context.spa.accent.withValues(alpha: 0.4),
                       ),
                     ),
-                    child: Icon(icon, color: _lobbyGold, size: 13),
+                    child: Icon(icon, color: context.spa.accent, size: 13),
                   ),
                   const Spacer(),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward_ios_rounded,
-                    color: Color(0xFF8AB9A3),
+                    color: context.spa.muted,
                     size: 10,
                   ),
                 ],
@@ -958,8 +967,8 @@ class _LobbyActionCard extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: context.spa.text,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   height: 1,
@@ -970,8 +979,8 @@ class _LobbyActionCard extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: TableColors.muted,
+                style: TextStyle(
+                  color: context.spa.muted,
                   fontSize: 10,
                   height: 1,
                 ),
@@ -982,13 +991,13 @@ class _LobbyActionCard extends StatelessWidget {
                 height: 26,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _lobbyGold,
+                  color: TableColors.gold,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Text(
                   buttonLabel,
                   style: const TextStyle(
-                    color: _lobbyGreen,
+                    color: TableColors.green,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1026,15 +1035,15 @@ class _SpaBottomNavigationBar extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 7),
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF052F27),
+          color: context.spa.row,
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: _lobbyGold.withValues(alpha: 0.37)),
+          border: Border.all(color: context.spa.accent.withValues(alpha: 0.37)),
         ),
         child: Row(
           children: List.generate(items.length, (index) {
             final selected = index == selectedIndex;
             final (icon, label) = items[index];
-            final color = selected ? _lobbyGold : const Color(0xFF89B5A4);
+            final color = selected ? context.spa.accent : context.spa.muted;
             return Expanded(
               child: InkWell(
                 onTap: () => onSelected(index),
@@ -1084,9 +1093,9 @@ class _RuleCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: SpaColors.forest,
+        color: context.spa.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: context.spa.line),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1096,13 +1105,13 @@ class _RuleCard extends StatelessWidget {
             height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _lobbyGold.withValues(alpha: 0.14),
+              color: context.spa.accent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               number,
-              style: const TextStyle(
-                color: _lobbyGold,
+              style: TextStyle(
+                color: context.spa.accent,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
               ),
@@ -1115,8 +1124,8 @@ class _RuleCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.spa.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1124,8 +1133,8 @@ class _RuleCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   detail,
-                  style: const TextStyle(
-                    color: Color(0xFFA9C9BC),
+                  style: TextStyle(
+                    color: context.spa.muted,
                     fontSize: 12,
                     height: 1.35,
                   ),

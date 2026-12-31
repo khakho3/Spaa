@@ -22,9 +22,13 @@ void main() {
     expect(lastTrickAward(6, 6).comboName, 'Double 6');
   });
 
-  test('the deck has 35 cards, or 36 with the Ace of Spades', () {
-    expect(deckCards(includeAceOfSpades: false).toSet(), hasLength(35));
-    expect(deckCards(includeAceOfSpades: true).toSet(), hasLength(36));
+  test('the deck has 35 cards, 36 with the Ace of Spades, 32 without aces', () {
+    for (final rule in AceRule.values) {
+      expect(deckCards(rule).toSet(), hasLength(rule.deckSize));
+      expect(AceRule.fromJson(rule.toJson()), rule);
+    }
+    expect(deckCards(AceRule.none).where((card) => card.rank == 14), isEmpty);
+    expect(AceRule.fromJson({}), AceRule.noSpade);
   });
 
   test('a Street Pro saves its 6 and wins as cheaply as it can', () {
@@ -42,7 +46,7 @@ void main() {
         tricks: const [],
         turnOrder: const ['ai', 'me'],
         pointsNeeded: const {},
-        includeAceOfSpades: false,
+        aces: AceRule.noSpade,
       ),
       AiDifficulty.streetPro,
       math.Random(1),
@@ -57,7 +61,7 @@ void main() {
     final random = math.Random(5);
     final points = [0, 0];
     for (var deal = 0; deal < deals; deal++) {
-      final deck = deckCards(includeAceOfSpades: false);
+      final deck = deckCards(AceRule.noSpade);
       do {
         deck.shuffle(random);
       } while (needsRedeal(deck.sublist(0, 5)) ||
@@ -84,7 +88,7 @@ void main() {
                 tricks: tricks,
                 turnOrder: [player, player == leader ? other : leader],
                 pointsNeeded: const {'strong': 10, 'weak': 10},
-                includeAceOfSpades: false,
+                aces: AceRule.noSpade,
               ),
               player == 'strong' ? strong : weak,
               random,

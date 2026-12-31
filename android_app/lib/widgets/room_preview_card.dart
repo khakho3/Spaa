@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../effects/card_art.dart';
+import '../game/room.dart' show AceRule;
+import '../theme/spa_theme.dart';
 import 'spa_setup_widgets.dart';
-
-const _previewGold = Color(0xFFFFC21C);
-const _previewMuted = Color(0xFF9BC8B5);
 
 class RoomPreviewCard extends StatelessWidget {
   const RoomPreviewCard({
@@ -74,7 +73,7 @@ class RoomPreviewCard extends StatelessWidget {
     final scoringMode = preview['scoringMode'] as String? ?? 'INDIVIDUAL';
     final targetScore = preview['targetScore'] as int? ?? 10;
     final timerSeconds = preview['turnTimerSeconds'] as int? ?? 12;
-    final includeAce = preview['includeAceOfSpades'] == true;
+    final aces = AceRule.fromJson(preview);
     final connectedCount = players
         .where((player) => player['connected'] == true)
         .length;
@@ -109,9 +108,9 @@ class RoomPreviewCard extends StatelessWidget {
           margin: EdgeInsets.symmetric(horizontal: 10 * scale),
           padding: EdgeInsets.all(10 * scale),
           decoration: BoxDecoration(
-            color: const Color(0xFF073B2E),
+            color: context.spa.panel,
             borderRadius: BorderRadius.circular(14 * scale),
-            border: Border.all(color: const Color(0xFF8C741D)),
+            border: Border.all(color: context.spa.accentLine),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -124,9 +123,9 @@ class RoomPreviewCard extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFF0A4B39),
+                      color: SpaColors.forest,
                       border: Border.all(
-                        color: _previewGold.withValues(alpha: 0.65),
+                        color: context.spa.accent.withValues(alpha: 0.65),
                       ),
                     ),
                     child: Text(
@@ -134,7 +133,7 @@ class RoomPreviewCard extends StatelessWidget {
                           ? '?'
                           : hostName.substring(0, 1).toUpperCase(),
                       style: TextStyle(
-                        color: _previewGold,
+                        color: TableColors.gold,
                         fontSize: 14 * scale,
                         fontWeight: FontWeight.w800,
                       ),
@@ -147,15 +146,18 @@ class RoomPreviewCard extends StatelessWidget {
                       children: [
                         Text(
                           "$hostName's Table",
-                          style: spaSetupCardTitleStyle(scale),
+                          style: spaSetupCardTitleStyle(context, scale),
                         ),
                         Text(
                           roomStarted
                               ? 'Game already started'
                               : 'Host · Waiting for players',
                           style: spaSetupCardSubtitleStyle(
+                            context,
                             scale,
-                            color: roomStarted ? _previewGold : _previewMuted,
+                            color: roomStarted
+                                ? context.spa.accent
+                                : context.spa.muted,
                           ),
                         ),
                       ],
@@ -170,16 +172,16 @@ class RoomPreviewCard extends StatelessWidget {
                   vertical: 7 * scale,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF174A37),
+                  color: context.spa.highlight,
                   borderRadius: BorderRadius.circular(8 * scale),
-                  border: Border.all(color: const Color(0xFF365A33)),
+                  border: Border.all(color: context.spa.line),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       Icons.groups_rounded,
                       size: 15 * scale,
-                      color: _previewGold,
+                      color: context.spa.accent,
                     ),
                     SizedBox(width: 5 * scale),
                     Expanded(
@@ -188,7 +190,7 @@ class RoomPreviewCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: _previewGold,
+                          color: context.spa.accent,
                           fontSize: 10.5 * scale,
                           fontWeight: FontWeight.w800,
                         ),
@@ -197,7 +199,7 @@ class RoomPreviewCard extends StatelessWidget {
                     Text(
                       '$connectedCount/$maxPlayers connected',
                       style: TextStyle(
-                        color: _previewMuted,
+                        color: context.spa.muted,
                         fontSize: 9.5 * scale,
                         fontWeight: FontWeight.w800,
                       ),
@@ -218,9 +220,7 @@ class RoomPreviewCard extends StatelessWidget {
                 runSpacing: 5 * scale,
                 children: [
                   _PreviewInfoChip(
-                    label: includeAce
-                        ? '36 Cards · A♠ included'
-                        : '35 Cards · No A♠',
+                    label: '${aces.deckSize} Cards · ${aces.title}',
                     scale: scale,
                   ),
                   _PreviewInfoChip(
@@ -263,12 +263,12 @@ class _PreviewPlayerCard extends StatelessWidget {
     height: 50 * scale,
     padding: EdgeInsets.symmetric(horizontal: 6 * scale),
     decoration: BoxDecoration(
-      color: const Color(0xFF063629),
+      color: context.spa.row,
       borderRadius: BorderRadius.circular(7 * scale),
       border: Border.all(
         color: isOpen
-            ? _previewGold.withValues(alpha: 0.58)
-            : const Color(0xFF174D3B),
+            ? context.spa.accent.withValues(alpha: 0.58)
+            : context.spa.line,
       ),
     ),
     child: Row(
@@ -279,19 +279,23 @@ class _PreviewPlayerCard extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: isOpen ? const Color(0xFF0D4636) : const Color(0xFF174A39),
+            color: isOpen ? context.spa.option : SpaColors.forest,
             border: Border.all(
               color: isOpen
-                  ? _previewGold.withValues(alpha: 0.45)
-                  : const Color(0xFF37644E),
+                  ? context.spa.accent.withValues(alpha: 0.45)
+                  : context.spa.ring,
             ),
           ),
           child: isOpen
-              ? Icon(Icons.add_rounded, color: _previewGold, size: 16 * scale)
+              ? Icon(
+                  Icons.add_rounded,
+                  color: context.spa.accent,
+                  size: 16 * scale,
+                )
               : Text(
                   initial,
                   style: TextStyle(
-                    color: _previewGold,
+                    color: TableColors.gold,
                     fontSize: 10 * scale,
                     fontWeight: FontWeight.w800,
                   ),
@@ -307,15 +311,16 @@ class _PreviewPlayerCard extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: spaSetupCardTitleStyle(scale),
+                style: spaSetupCardTitleStyle(context, scale),
               ),
               Text(
                 status,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: spaSetupCardSubtitleStyle(
+                  context,
                   scale,
-                  color: isOpen ? _previewGold : _previewMuted,
+                  color: isOpen ? context.spa.accent : context.spa.muted,
                 ),
               ),
             ],
@@ -336,14 +341,14 @@ class _PreviewInfoChip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 4 * scale),
     decoration: BoxDecoration(
-      color: const Color(0xFF0A4534),
+      color: context.spa.option,
       borderRadius: BorderRadius.circular(5 * scale),
-      border: Border.all(color: const Color(0xFF1C5945)),
+      border: Border.all(color: context.spa.line),
     ),
     child: SuitText(
       label,
       style: TextStyle(
-        color: const Color(0xFFC3D4C5),
+        color: context.spa.muted,
         fontSize: 9.5 * scale,
         fontWeight: FontWeight.w700,
       ),

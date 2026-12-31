@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { ACE_RULES, acesOf, type AceRule } from '@/game/table';
 import type { Leaderboard, LeaderboardScope, PlayerProfile } from '@/game/types';
 import { AchievementRow, nextGoal, RankMeter } from './progress_pieces';
 import { SoundButton } from './sound_button';
@@ -13,6 +14,7 @@ export type SpaPreview = {
   scoringMode: string;
   maxPlayers: number;
   includeAceOfSpades: boolean;
+  includeAces?: boolean;
   turnTimerSeconds: number;
   phase: string;
   players: Array<{ id: string; name: string; connected: boolean; seatIndex: number }>;
@@ -27,6 +29,7 @@ export type SpaLobby = {
   maxPlayers: number;
   targetScore: number;
   includeAceOfSpades?: boolean;
+  includeAces?: boolean;
   turnTimerSeconds?: number;
   players: Array<{ id: string; name: string; connected: boolean; seatIndex: number; teamId: number | null }>;
 };
@@ -132,7 +135,7 @@ export function QuickMatchSetup(props: {
   playerCount: number; setPlayerCount: (count: number) => void;
   scoringMode: string; setScoringMode: (mode: string) => void;
   difficulty: string; setDifficulty: (difficulty: string) => void;
-  includeAce: boolean; setIncludeAce: (include: boolean) => void;
+  aces: AceRule; setAces: (rule: AceRule) => void;
   target: string; setTarget: (target: string) => void;
   disabled: boolean; connected: boolean; busy: boolean; notice: string;
   onBack: () => void; onPlay: () => void;
@@ -150,7 +153,7 @@ export function QuickMatchSetup(props: {
       ].map((item) => <FormatCard key={item.title} {...item} active={props.playerCount === item.count && props.scoringMode === item.mode} onClick={() => { props.setPlayerCount(item.count); props.setScoringMode(item.mode); }} />)}</div>
       <SectionTitle>AI SKILL LEVEL</SectionTitle>
       <div className="spa-skill-grid">{[['CASUAL','Casual','Relaxed play','20% XP'],['STREET_PRO','Street Pro','Saves 6s & 7s','40% XP'],['DRY_6_MASTER','Dry 6 Master','Counts every card','60% XP']].map(([id,title,sub,xp]) => <button key={id} className={`spa-skill-card ${props.difficulty === id ? 'active' : ''}`} onClick={() => props.setDifficulty(id)}><b>{title}</b><small>{sub}</small><small>{xp}</small></button>)}</div>
-      <Option title="Ace of Spades (A♠&#xFE0E;)"><Segment left="No A♠&#xFE0E; (35)" right="With A♠&#xFE0E; (36)" value={props.includeAce} onChange={props.setIncludeAce} /></Option>
+      <Option title="Aces in the Deck"><AceChoice value={props.aces} onChange={props.setAces} /></Option>
       <TargetControl value={props.target} onChange={props.setTarget} />
     </div>
     <StickyButton disabled={props.disabled || props.busy} onClick={props.onPlay}>{props.busy ? 'Setting the table...' : '♟  Deal Cards & Play Now'}</StickyButton>
@@ -161,7 +164,7 @@ export function QuickMatchSetup(props: {
 export function CreateTableSetup(props: {
   playerCount: number; setPlayerCount: (count: number) => void;
   scoringMode: string; setScoringMode: (mode: string) => void;
-  includeAce: boolean; setIncludeAce: (include: boolean) => void;
+  aces: AceRule; setAces: (rule: AceRule) => void;
   target: string; setTarget: (target: string) => void;
   timer: number; setTimer: (timer: number) => void;
   disabled: boolean; busy: boolean; notice: string; onBack: () => void; onHelp: () => void; onCreate: () => void;
@@ -177,7 +180,7 @@ export function CreateTableSetup(props: {
         { count: 4, mode: 'INDIVIDUAL', title: '4 Players Solo', sub: 'You vs. 3 players', icon: '♧' },
         { count: 4, mode: 'TEAM_2V2', title: '4P Team (2v2)', sub: 'You + partner vs. 2', icon: '♢' },
       ].map((item) => <FormatCard key={item.title} {...item} active={props.playerCount === item.count && props.scoringMode === item.mode} onClick={() => { props.setPlayerCount(item.count); props.setScoringMode(item.mode); }} />)}</div>
-      <Option title="Ace of Spades (A♠&#xFE0E;)"><Segment left="No A♠&#xFE0E; (35)" right="With A♠&#xFE0E; (36)" value={props.includeAce} onChange={props.setIncludeAce} /></Option>
+      <Option title="Aces in the Deck"><AceChoice value={props.aces} onChange={props.setAces} /></Option>
       <TargetControl value={props.target} onChange={props.setTarget} />
       <Option title="Turn Timer"><div className="spa-timer-options">{[[12,'12s'],[15,'15s'],[0,'Off']].map(([value,label]) => <button key={String(value)} className={props.timer === value ? 'active' : ''} onClick={() => props.setTimer(value as number)}>{label}</button>)}</div></Option>
     </div>
@@ -202,7 +205,7 @@ export function JoinTableScreen(props: {
       <div className="spa-join-code-heading"><SectionTitle>ROOM CODE</SectionTitle><button className="spa-paste" onClick={props.onPaste}>▣ &nbsp; Paste</button></div>
       <div className="spa-code-entry"><div className="spa-code-boxes" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <span key={index}>{props.code[index] ?? ''}</span>)}</div><input className="spa-code-input" aria-label="Room code" maxLength={5} value={props.code} onChange={(event) => props.setCode(event.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase())} /></div>
       <p className="spa-join-hint">Type the code shared by the host</p>
-      {props.preview && <section className="spa-preview-card"><div className="spa-preview-title"><span>{props.preview.hostName.slice(0,1).toUpperCase()}</span><div><b>{props.preview.hostName}'s Table</b><small>Host · {props.preview.phase === 'WAITING_FOR_PLAYERS' ? 'Waiting for players' : 'Match in progress'}</small></div></div><div className="spa-preview-mode"><b>{props.preview.scoringMode === 'TEAM_2V2' ? '♢ 4P Team (2v2 Dual-Board)' : `${props.preview.maxPlayers} Players`}</b><span>{props.preview.players.length}/{props.preview.maxPlayers}</span></div><SectionTitle>PARTICIPANTS</SectionTitle><div className="spa-preview-seats">{Array.from({length: props.preview.maxPlayers}, (_, seat) => { const entry = props.preview!.players.find((candidate) => candidate.seatIndex === seat); return <div key={seat} className={entry ? '' : 'open'}><span>{entry ? entry.name.slice(0,1).toUpperCase() : '+'}</span><b>{entry?.name ?? 'Open seat'}<small>{entry ? (entry.connected ? 'Connected' : 'Reconnecting') : 'Available to join'}</small></b></div>; })}</div><div className="spa-preview-tags"><span>{props.preview.includeAceOfSpades ? '36 Cards (A♠\uFE0E)' : '35 Cards (No A♠\uFE0E)'}</span><span>{props.preview.targetScore} Pts Target</span><span>{props.preview.turnTimerSeconds ? `${props.preview.turnTimerSeconds}s Timer` : 'Off Timer'}</span></div></section>}
+      {props.preview && <section className="spa-preview-card"><div className="spa-preview-title"><span>{props.preview.hostName.slice(0,1).toUpperCase()}</span><div><b>{props.preview.hostName}'s Table</b><small>Host · {props.preview.phase === 'WAITING_FOR_PLAYERS' ? 'Waiting for players' : 'Match in progress'}</small></div></div><div className="spa-preview-mode"><b>{props.preview.scoringMode === 'TEAM_2V2' ? '♢ 4P Team (2v2 Dual-Board)' : `${props.preview.maxPlayers} Players`}</b><span>{props.preview.players.length}/{props.preview.maxPlayers}</span></div><SectionTitle>PARTICIPANTS</SectionTitle><div className="spa-preview-seats">{Array.from({length: props.preview.maxPlayers}, (_, seat) => { const entry = props.preview!.players.find((candidate) => candidate.seatIndex === seat); return <div key={seat} className={entry ? '' : 'open'}><span>{entry ? entry.name.slice(0,1).toUpperCase() : '+'}</span><b>{entry?.name ?? 'Open seat'}<small>{entry ? (entry.connected ? 'Connected' : 'Reconnecting') : 'Available to join'}</small></b></div>; })}</div><div className="spa-preview-tags"><span>{acesOf(props.preview).cards} Cards ({acesOf(props.preview).title})</span><span>{props.preview.targetScore} Pts Target</span><span>{props.preview.turnTimerSeconds ? `${props.preview.turnTimerSeconds}s Timer` : 'Off Timer'}</span></div></section>}
     </div>
     {props.notice && <p className="spa-notice">{props.notice}</p>}
     {props.preview ? <StickyButton disabled={props.busy || !props.connected || !canJoin} onClick={props.onConnect}>{props.busy ? 'Connecting...' : mySeat ? 'Take Your Seat Back  →' : canJoin ? 'Connect to Table  →' : 'This Table Is Full'}</StickyButton> : <StickyButton disabled={props.busy || !props.connected || props.code.length !== 5} onClick={props.onSearch}>{props.busy ? 'Searching...' : 'Search for Table  →'}</StickyButton>}
@@ -235,6 +238,7 @@ export function ProfileScreen({ name, email, profile, onBack, onSignOut }: { nam
 export function TableLobbyScreen(props: {
   room: SpaLobby; busy: boolean; notice: string; onBack: () => void;
   onInvite: () => void; onStart: () => void; onMode: (mode: string) => void; onSeat: (seat: number) => void;
+  onPartner: (playerId: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const copyCode = () => navigator.clipboard?.writeText(props.room.roomCode).then(() => setCopied(true), () => undefined);
@@ -242,8 +246,21 @@ export function TableLobbyScreen(props: {
   const isHost = room.hostId === room.myPlayerId;
   const full = room.players.length >= room.maxPlayers;
   const ready = full && room.players.every((entry) => entry.connected);
+  const teamGame = room.scoringMode === 'TEAM_2V2';
+  const me = room.players.find((entry) => entry.id === room.myPlayerId);
+  // In 2v2 each row is one team: partners sit opposite each other at the table.
+  const seats = teamGame ? [0, 2, 1, 3] : Array.from({ length: room.maxPlayers }, (_, seat) => seat);
+  const lobbySeat = (seat: number) => {
+    const entry = room.players.find((candidate) => candidate.seatIndex === seat);
+    const team = teamGame ? `Team ${seat % 2 === 0 ? 'A' : 'B'} · ` : '';
+    if (!entry) return <button key={seat} className="open" disabled={props.busy} onClick={() => props.onSeat(seat)}><span>+</span><b>Open seat<small>{team}{teamGame ? 'Tap to sit here' : 'Available to join'}</small></b></button>;
+    const partner = teamGame && entry !== me && entry.teamId === me?.teamId;
+    const canPair = teamGame && entry !== me && !partner;
+    const state = !entry.connected ? 'Disconnected' : partner ? 'Your partner' : canPair ? 'Tap to pair' : 'Connected';
+    return <button key={seat} className={partner ? 'partner' : ''} disabled={props.busy || !canPair} onClick={() => props.onPartner(entry.id)}><span>{entry.name.slice(0, 1).toUpperCase()}</span><b>{entry === me ? 'You' : entry.name}<small>{team}{entry.id === room.hostId ? 'Host · ' : ''}{state}</small></b></button>;
+  };
   const format = room.maxPlayers === 2 ? '1v1' : room.maxPlayers === 3 ? '3 Players' : room.scoringMode === 'TEAM_2V2' ? '2v2' : '4P Solo';
-  return <main className="spa-lobby-page"><header className="spa-screen-header"><button className="spa-back" aria-label="Back" onClick={props.onBack}>‹</button><b>Table Lobby</b><span /></header><section className="spa-room-code-card"><label>TABLE CODE</label><strong>{room.roomCode.split('').join(' ')}</strong><div className="spa-share"><button onClick={() => void copyCode()}>{copied ? 'Copied' : 'Copy code'}</button><button onClick={props.onInvite}>Invite friends</button></div><small>{room.includeAceOfSpades ? '36 Cards (A♠\uFE0E)' : '35 Cards'} · {format} · {room.targetScore} Pts</small></section><section className="spa-lobby-middle"><h2>{ready ? 'Everyone is here' : full ? 'Waiting for someone to reconnect' : 'Waiting for players'}</h2><p>{room.players.filter((entry) => entry.connected).length}/{room.maxPlayers} connected</p>{room.maxPlayers === 4 && <div className="spa-lobby-mode"><button className={room.scoringMode === 'INDIVIDUAL' ? 'active' : ''} disabled={!isHost || props.busy} onClick={() => props.onMode('INDIVIDUAL')}>4 Players Solo</button><button className={room.scoringMode === 'TEAM_2V2' ? 'active' : ''} disabled={!isHost || props.busy} onClick={() => props.onMode('TEAM_2V2')}>4P Team (2v2)</button></div>}<div className={`spa-lobby-seats count-${room.maxPlayers}`}>{Array.from({length: room.maxPlayers}, (_, seat) => { const entry = room.players.find((candidate) => candidate.seatIndex === seat); return <button key={seat} className={entry ? '' : 'open'} disabled={props.busy || Boolean(entry) || seat === room.players.find((candidate) => candidate.id === room.myPlayerId)?.seatIndex} onClick={() => props.onSeat(seat)}><span>{entry ? entry.name.slice(0,1).toUpperCase() : '+'}</span><b>{entry ? (entry.id === room.myPlayerId ? 'You' : entry.name) : 'Open seat'}<small>{entry ? `${entry.id === room.hostId ? 'Host · ' : ''}${entry.connected ? 'Connected' : 'Disconnected'}` : 'Available to join'}</small></b></button>; })}</div></section><footer className="spa-lobby-footer">{isHost ? <button className="spa-sticky-button" disabled={!ready || props.busy} onClick={props.onStart}>{props.busy ? 'Starting match...' : 'Start Match  →'}</button> : <div className="spa-waiting-note">Waiting for the host to start the match.</div>}<small>{isHost ? 'Friends can join with the code or your invite link.' : 'Stay on this page while the host starts the match.'}</small></footer>{props.notice && <p className="spa-notice">{props.notice}</p>}</main>;
+  return <main className="spa-lobby-page"><header className="spa-screen-header"><button className="spa-back" aria-label="Back" onClick={props.onBack}>‹</button><b>Table Lobby</b><span /></header><section className="spa-room-code-card"><label>TABLE CODE</label><strong>{room.roomCode.split('').join(' ')}</strong><div className="spa-share"><button onClick={() => void copyCode()}>{copied ? 'Copied' : 'Copy code'}</button><button onClick={props.onInvite}>Invite friends</button></div><small>{acesOf(room).cards} Cards ({acesOf(room).title}) · {format} · {room.targetScore} Pts</small></section><section className="spa-lobby-middle"><h2>{ready ? 'Everyone is here' : full ? 'Waiting for someone to reconnect' : 'Waiting for players'}</h2><p>{room.players.filter((entry) => entry.connected).length}/{room.maxPlayers} connected</p>{room.maxPlayers === 4 && <div className="spa-lobby-mode"><button className={room.scoringMode === 'INDIVIDUAL' ? 'active' : ''} disabled={!isHost || props.busy} onClick={() => props.onMode('INDIVIDUAL')}>4 Players Solo</button><button className={room.scoringMode === 'TEAM_2V2' ? 'active' : ''} disabled={!isHost || props.busy} onClick={() => props.onMode('TEAM_2V2')}>4P Team (2v2)</button></div>}{teamGame && room.players.length > 1 && <p className="spa-partner-hint">Tap a player to choose them as your partner.</p>}<div className={`spa-lobby-seats count-${room.maxPlayers}`}>{seats.map(lobbySeat)}</div></section><footer className="spa-lobby-footer">{isHost ? <button className="spa-sticky-button" disabled={!ready || props.busy} onClick={props.onStart}>{props.busy ? 'Starting match...' : 'Start Match  →'}</button> : <div className="spa-waiting-note">Waiting for the host to start the match.</div>}<small>{isHost ? 'Friends can join with the code or your invite link.' : 'Stay on this page while the host starts the match.'}</small></footer>{props.notice && <p className="spa-notice">{props.notice}</p>}</main>;
 }
 
 const CLOSE_DIALOGS = {
@@ -285,7 +302,7 @@ function FlowHeader({ title, subtitle, badge, onBack, onHelp }: { title: string;
 function SectionTitle({ children }: { children: ReactNode }) { return <h2 className="spa-section-title">{children}</h2>; }
 function FormatCard({ title, sub, icon, active, onClick }: { count: number; mode: string; title: string; sub: string; icon: string; active: boolean; onClick: () => void }) { return <button className={`spa-format-card ${active ? 'active' : ''}`} onClick={onClick}><span className="spa-format-icon">{icon}</span><b>{title}</b><small>{sub}</small>{active && <em>ACTIVE</em>}</button>; }
 function Option({ title, children }: { title: string; children: ReactNode }) { return <section className="spa-option"><h2>{title}</h2>{children}</section>; }
-function Segment({ left, right, value, onChange }: { left: string; right: string; value: boolean; onChange: (value: boolean) => void }) { return <div className="spa-segment"><button className={!value ? 'active' : ''} onClick={() => onChange(false)}>{left}</button><button className={value ? 'active' : ''} onClick={() => onChange(true)}>{right}</button></div>; }
+function AceChoice({ value, onChange }: { value: AceRule; onChange: (rule: AceRule) => void }) { return <div className="spa-segment">{ACE_RULES.map(({ rule, title, cards }) => <button key={rule} className={rule === value ? 'active' : ''} onClick={() => onChange(rule)}>{title} ({cards})</button>)}</div>; }
 function TargetControl({ value, onChange }: { value: string; onChange: (value: string) => void }) { const target = Math.max(5, Math.min(100, Number(value) || 10)); return <section className="spa-target-panel"><div><h2>Winning Target</h2><label><input type="number" min="1" step="1" value={value} onChange={(event) => onChange(event.target.value)} /> Pts</label></div><div className="spa-target-range"><small>5</small><input aria-label="Winning target" type="range" min="5" max="100" value={target} onChange={(event) => onChange(event.target.value)} /><small>100</small></div></section>; }
 function StickyButton({ children, onClick, disabled = false }: { children: ReactNode; onClick: () => void; disabled?: boolean }) { return <footer className="spa-sticky-footer"><button className="spa-sticky-button" disabled={disabled} onClick={onClick}>{children}</button></footer>; }
 function Rule({ number, title, children }: { number: string; title: string; children: ReactNode }) { return <article className="spa-rule"><b>{number}</b><span><strong>{title}</strong><small>{children}</small></span></article>; }

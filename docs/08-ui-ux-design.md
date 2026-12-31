@@ -23,6 +23,16 @@ The brand mark uses a small fan of playing cards. The supplied card photographs 
 
 The welcome screen follows the supplied video’s composition: a soft lilac-to-peach background, centered focal artwork, short greeting and supporting line, then one dark pill-shaped Continue button. The user’s fan of playing cards replaces the video’s glowing orb.
 
+## 2.2 Light and dark mode (Android)
+
+The Android app has a light and a dark mode. It follows the phone's setting until the player chooses for themselves: with the sun or moon button on the home screen, or with Phone, Light, or Dark on the profile screen. The choice is remembered on the phone. The web client has only the dark look.
+
+- **Dark** is the deep green and gold of the original design. The welcome and sign-in screens are near black.
+- **Light** has cream surfaces, dark green text, and a deeper gold for text and lines, because bright gold cannot be read on cream.
+- **The same in both:** the wooden table and everything on it, the playing cards, the particles, and gold buttons with green text.
+
+The colours that differ are in `SpaPalette` in `android_app/lib/theme/spa_theme.dart`, and screens read them with `context.spa`. A test checks that text has a contrast of at least 4.5 to 1 on every surface in both modes. New screens should use the palette, not fixed colours.
+
 ## 3. Core user journeys
 
 ### 3.1 First launch and account entry
@@ -39,7 +49,8 @@ The welcome screen follows the supplied video’s composition: a soft lilac-to-p
 2. Player creates a room and selects the player count and available rule options.
 3. The server returns a room code and invitation link.
 4. Friends join and appear in the lobby.
-5. When the room is ready, the server starts the match.
+5. In Team 2v2, each row of the lobby is one team. Tapping a player on the other team makes them your partner.
+6. When the room is ready, the host starts the match.
 
 ### 3.3 Join by invitation
 

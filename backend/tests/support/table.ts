@@ -85,7 +85,7 @@ export function dealHands(room: Room, hands: string[], dealerSeat = 0): void {
     }
   }
   const used = new Set(stacked.map(({ id }) => id));
-  const rest = deckCards(room.includeAceOfSpades).filter(({ id }) => !used.has(id));
+  const rest = deckCards(room).filter(({ id }) => !used.has(id));
   dealRound(room, room.players[dealerSeat]!.id, [...stacked, ...rest]);
   finishDealing(room);
 }

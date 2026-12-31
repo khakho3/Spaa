@@ -23,7 +23,7 @@ class Meter extends StatelessWidget {
       height: 7,
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        color: TableColors.input,
+        color: context.spa.well,
         borderRadius: BorderRadius.circular(9),
       ),
       child: FractionallySizedBox(
@@ -31,8 +31,8 @@ class Meter extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(9),
-            gradient: const LinearGradient(
-              colors: [Color(0xFFD99B16), TableColors.gold],
+            gradient: LinearGradient(
+              colors: [context.spa.meterStart, context.spa.meterEnd],
             ),
           ),
           child: const SizedBox.expand(),
@@ -58,7 +58,7 @@ class RankMeter extends StatelessWidget {
         profile.nextRankTitle == null
             ? 'Highest rank reached'
             : '${profile.nextRankXp - profile.xp} XP to ${profile.nextRankTitle}',
-        style: const TextStyle(color: TableColors.muted, fontSize: 11),
+        style: TextStyle(color: context.spa.muted, fontSize: 11),
       ),
     ],
   );
@@ -76,17 +76,17 @@ class AchievementRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF052F27),
+        color: context.spa.row,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
-          color: isEarned ? const Color(0xFF8A6517) : TableColors.line,
+          color: isEarned ? context.spa.accentLine : context.spa.line,
         ),
       ),
       child: Row(
         children: [
           Icon(
             isEarned ? Icons.star_rounded : Icons.star_border_rounded,
-            color: isEarned ? TableColors.gold : const Color(0xFF9DB9AD),
+            color: isEarned ? context.spa.accent : context.spa.muted,
             size: 21,
           ),
           const SizedBox(width: 10),
@@ -97,7 +97,7 @@ class AchievementRow extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    color: isEarned ? TableColors.gold : Colors.white,
+                    color: isEarned ? context.spa.accent : context.spa.text,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                   ),
@@ -105,8 +105,8 @@ class AchievementRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   description,
-                  style: const TextStyle(
-                    color: Color(0xFF9DB9AD),
+                  style: TextStyle(
+                    color: context.spa.muted,
                     fontSize: 11,
                     height: 1.25,
                   ),
@@ -117,10 +117,10 @@ class AchievementRow extends StatelessWidget {
           if (!isEarned && goal > 1)
             Text(
               '${progress < goal ? progress : goal}/$goal',
-              style: const TextStyle(
-                color: Color(0xFF9DB9AD),
+              style: TextStyle(
+                color: context.spa.muted,
                 fontSize: 11,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
         ],

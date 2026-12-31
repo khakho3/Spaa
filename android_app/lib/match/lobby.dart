@@ -61,6 +61,14 @@ class TableLobby extends StatelessWidget {
     _ => room.isTeamGame ? '2v2' : '1v3',
   };
 
+  /// In 2v2 each row is one team: partners sit opposite each other at the table.
+  List<(int, int)> get _seatRows => room.isTeamGame
+      ? const [(0, 2), (1, 3)]
+      : [
+          for (var seat = 0; seat < room.maxPlayers; seat += 2)
+            (seat, seat + 1),
+        ];
+
   @override
   Widget build(BuildContext context) {
     final connected = room.players.where((player) => player.connected).length;
@@ -71,7 +79,7 @@ class TableLobby extends StatelessWidget {
           final scale = (viewport.maxWidth / 390).clamp(0.88, 1.15).toDouble();
           return Column(
             children: [
-              _header(scale),
+              _header(context),
               if (!isConnected)
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -98,27 +106,36 @@ class TableLobby extends StatelessWidget {
                             ? 'Everyone is connected'
                             : 'Waiting for participants',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: context.spa.text,
                           fontSize: 14 * scale,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       SizedBox(height: 4 * scale),
                       _quietText(
+                        context,
                         '$connected/${room.maxPlayers} connected',
                         scale,
                       ),
                       SizedBox(height: 12 * scale),
-                      for (var seat = 0; seat < room.maxPlayers; seat += 2)
+                      if (room.isTeamGame && room.players.length > 1) ...[
+                        _quietText(
+                          context,
+                          'Tap a player to choose them as your partner.',
+                          scale,
+                        ),
+                        SizedBox(height: 10 * scale),
+                      ],
+                      for (final (left, right) in _seatRows)
                         Padding(
                           padding: EdgeInsets.only(bottom: 7 * scale),
                           child: Row(
                             children: [
-                              Expanded(child: _seat(seat)),
+                              Expanded(child: _seat(left)),
                               SizedBox(width: 7 * scale),
                               Expanded(
-                                child: seat + 1 < room.maxPlayers
-                                    ? _seat(seat + 1)
+                                child: right < room.maxPlayers
+                                    ? _seat(right)
                                     : const SizedBox.shrink(),
                               ),
                             ],
@@ -134,7 +151,7 @@ class TableLobby extends StatelessWidget {
                   onPressed: room.isHost && isFull && !isBusy
                       ? () => act(session.startRoom)
                       : null,
-                  style: matchButtonStyle(),
+                  style: matchButtonStyle(context),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
                   label: const Text('Start Match'),
                 ),
@@ -142,6 +159,7 @@ class TableLobby extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.fromLTRB(16 * scale, 2, 16 * scale, 10),
                 child: _quietText(
+                  context,
                   !room.isHost
                       ? 'Waiting for the host to start the match.'
                       : isFull
@@ -157,17 +175,17 @@ class TableLobby extends StatelessWidget {
     );
   }
 
-  Widget _quietText(String text, double scale) => Text(
+  Widget _quietText(BuildContext context, String text, double scale) => Text(
     text,
     textAlign: TextAlign.center,
     style: TextStyle(
-      color: TableColors.muted,
+      color: context.spa.muted,
       fontSize: 10.5 * scale,
       fontWeight: FontWeight.w500,
     ),
   );
 
-  Widget _header(double scale) => SizedBox(
+  Widget _header(BuildContext context) => SizedBox(
     height: 44,
     child: Row(
       children: [
@@ -176,19 +194,19 @@ class TableLobby extends StatelessWidget {
           onPressed: isBusy ? null : onLeave,
           tooltip: 'Back',
           style: IconButton.styleFrom(
-            foregroundColor: TableColors.gold,
-            side: const BorderSide(color: Color(0xFF3C705B)),
+            foregroundColor: context.spa.accent,
+            side: BorderSide(color: context.spa.ring),
             minimumSize: const Size.square(34),
             padding: EdgeInsets.zero,
           ),
           icon: const Icon(Icons.arrow_back_rounded, size: 18),
         ),
-        const Expanded(
+        Expanded(
           child: Text(
             'Table Lobby',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white,
+              color: context.spa.text,
               fontSize: 17,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.25,
@@ -203,16 +221,16 @@ class TableLobby extends StatelessWidget {
   Widget _codeCard(BuildContext context, double scale) => Container(
     padding: EdgeInsets.all(13 * scale),
     decoration: BoxDecoration(
-      color: TableColors.panel.withValues(alpha: 0.88),
+      color: context.spa.panel.withValues(alpha: 0.88),
       borderRadius: BorderRadius.circular(18 * scale),
-      border: Border.all(color: TableColors.gold.withValues(alpha: 0.46)),
+      border: Border.all(color: context.spa.accent.withValues(alpha: 0.46)),
     ),
     child: Column(
       children: [
         Text(
           'TABLE CODE',
           style: TextStyle(
-            color: TableColors.gold,
+            color: context.spa.accent,
             fontSize: 9.5 * scale,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.1,
@@ -223,16 +241,16 @@ class TableLobby extends StatelessWidget {
           width: double.infinity,
           padding: EdgeInsets.symmetric(vertical: 7 * scale),
           decoration: BoxDecoration(
-            color: TableColors.input,
+            color: context.spa.well,
             borderRadius: BorderRadius.circular(11 * scale),
-            border: Border.all(color: TableColors.line.withValues(alpha: 0.45)),
+            border: Border.all(color: context.spa.line.withValues(alpha: 0.45)),
           ),
           child: Text(
             room.roomCode.split('').join(' '),
             semanticsLabel: room.roomCode.split('').join(' '),
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: TableColors.gold,
+              color: context.spa.accent,
               fontSize: 31 * scale,
               fontWeight: FontWeight.w900,
               letterSpacing: 5 * scale,
@@ -245,7 +263,7 @@ class TableLobby extends StatelessWidget {
             Expanded(
               child: FilledButton(
                 onPressed: () => _copyCode(context),
-                style: matchButtonStyle(isPrimary: false),
+                style: matchButtonStyle(context, isPrimary: false),
                 child: const Text('Copy code'),
               ),
             ),
@@ -253,7 +271,7 @@ class TableLobby extends StatelessWidget {
             Expanded(
               child: FilledButton(
                 onPressed: () => _invite(context),
-                style: matchButtonStyle(),
+                style: matchButtonStyle(context),
                 child: const Text('Invite friends'),
               ),
             ),
@@ -261,7 +279,8 @@ class TableLobby extends StatelessWidget {
         ),
         SizedBox(height: 9 * scale),
         _quietText(
-          '${room.deckSize} Cards · $_format · ${room.targetScore} Pts · '
+          context,
+          '${room.deckSize} Cards · ${room.aces == AceRule.none ? 'No aces · ' : ''}$_format · ${room.targetScore} Pts · '
           '${room.turnTimerSeconds == 0 ? 'No timer' : '${room.turnTimerSeconds}s turns'}',
           scale,
         ),
@@ -292,21 +311,38 @@ class TableLobby extends StatelessWidget {
     if (player == null) {
       return _LobbySeat(
         name: 'Open seat',
-        status: 'Tap to sit here',
+        status: room.isTeamGame
+            ? '${teamName(index % 2)} · Tap to sit here'
+            : 'Tap to sit here',
         isOpen: true,
         onTap: isBusy ? null : () => act(() => session.chooseSeat(index)),
       );
     }
     final isMe = player.id == room.myPlayerId;
-    final role = player.id == room.hostId
-        ? 'Host'
-        : player.teamId == null
-        ? 'Player'
-        : teamName(player.teamId);
+    final isHost = player.id == room.hostId;
+    final isPartner =
+        !isMe && room.isTeamGame && player.teamId == room.me?.teamId;
+    final canPair = room.isTeamGame && !isMe && !isPartner;
+    final status = [
+      if (room.isTeamGame) teamName(player.teamId),
+      if (isHost) 'Host' else if (!room.isTeamGame) 'Player',
+      if (!player.connected)
+        'Disconnected'
+      else if (isPartner)
+        'Your partner'
+      else if (!canPair)
+        'Connected'
+      else
+        'Tap to pair',
+    ];
     return _LobbySeat(
       name: isMe ? 'You' : player.name,
-      status: '$role · ${player.connected ? 'Connected' : 'Disconnected'}',
+      status: status.join(' · '),
       isMe: isMe,
+      isPartner: isPartner,
+      onTap: canPair && !isBusy
+          ? () => act(() => session.choosePartner(player.id))
+          : null,
     );
   }
 }
@@ -316,6 +352,7 @@ class _LobbySeat extends StatelessWidget {
     required this.name,
     required this.status,
     this.isMe = false,
+    this.isPartner = false,
     this.isOpen = false,
     this.onTap,
   });
@@ -323,12 +360,13 @@ class _LobbySeat extends StatelessWidget {
   final String name;
   final String status;
   final bool isMe;
+  final bool isPartner;
   final bool isOpen;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: isOpen ? TableColors.panel : const Color(0xFF052F25),
+    color: isOpen ? context.spa.panel : context.spa.row,
     borderRadius: BorderRadius.circular(10),
     child: InkWell(
       onTap: onTap,
@@ -339,9 +377,9 @@ class _LobbySeat extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isMe || isOpen
-                ? TableColors.gold.withValues(alpha: 0.6)
-                : TableColors.line,
+            color: isMe || isPartner || isOpen
+                ? context.spa.accent.withValues(alpha: 0.6)
+                : context.spa.line,
           ),
         ),
         child: Row(
@@ -352,17 +390,13 @@ class _LobbySeat extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF174A39),
+                color: isOpen ? context.spa.option : SpaColors.forest,
                 border: Border.all(
-                  color: TableColors.gold.withValues(alpha: 0.5),
+                  color: context.spa.accent.withValues(alpha: 0.5),
                 ),
               ),
               child: isOpen
-                  ? const Icon(
-                      Icons.add_rounded,
-                      color: TableColors.gold,
-                      size: 17,
-                    )
+                  ? Icon(Icons.add_rounded, color: context.spa.accent, size: 17)
                   : Text(
                       name.characters.firstOrNull?.toUpperCase() ?? '?',
                       style: const TextStyle(
@@ -382,8 +416,8 @@ class _LobbySeat extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.spa.text,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                       height: 1.1,
@@ -395,7 +429,9 @@ class _LobbySeat extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isOpen ? TableColors.gold : TableColors.muted,
+                      color: isOpen || onTap != null
+                          ? context.spa.accent
+                          : context.spa.muted,
                       fontSize: 9.5,
                       height: 1.1,
                     ),

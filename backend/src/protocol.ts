@@ -33,10 +33,12 @@ export interface ClientToServerEvents {
     maxPlayers: MaxPlayers;
     scoringMode?: ScoringMode;
     includeAceOfSpades?: boolean;
+    includeAces?: boolean;
     turnTimerSeconds?: TurnTimerSeconds;
   }, SeatedResult>;
   join_room: Action<{ roomCode: string }, SeatedResult>;
   choose_seat: Action<{ roomCode: string; seatIndex: number }, SeatedResult>;
+  choose_partner: Action<{ roomCode: string; partnerId: string }, SeatedResult>;
   set_scoring_mode: Action<{ roomCode: string; scoringMode: ScoringMode }, SeatedResult>;
   start_room: Action<{ roomCode: string }, SeatedResult>;
   close_room: Action<{ roomCode: string }>;
@@ -47,6 +49,7 @@ export interface ClientToServerEvents {
     scoringMode?: ScoringMode;
     aiDifficulty?: AiDifficulty;
     includeAceOfSpades?: boolean;
+    includeAces?: boolean;
   }, SeatedResult>;
   cut_deck: Action<{ roomCode: string; cutCount: number | null }>;
   reassemble_deck: Action<{ roomCode: string }>;

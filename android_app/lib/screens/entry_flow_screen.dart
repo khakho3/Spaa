@@ -74,10 +74,7 @@ class _AppEntryGateState extends State<AppEntryGate> {
     if (SpaAuthService.isSignedIn) return HomeScreen(key: ValueKey(_userId));
 
     if (_hasCompletedOnboarding == null) {
-      return const Scaffold(
-        backgroundColor: SpaColors.deepForest,
-        body: Center(child: CircularProgressIndicator(color: SpaColors.gold)),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return _hasCompletedOnboarding!
@@ -97,13 +94,24 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B0C10), Color(0xFF111B17), Color(0xFF101116)],
+            colors: isDark
+                ? const [
+                    Color(0xFF0B0C10),
+                    Color(0xFF111B17),
+                    Color(0xFF101116),
+                  ]
+                : const [
+                    Color(0xFFFFFBF0),
+                    Color(0xFFEDEFDD),
+                    Color(0xFFF4EEDF),
+                  ],
           ),
         ),
         child: SafeArea(
@@ -126,22 +134,14 @@ class WelcomeScreen extends StatelessWidget {
                           'Welcome to Spa',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontSize: 32,
-                                height: 1.1,
-                              ),
+                              ?.copyWith(fontSize: 32, height: 1.1),
                         ),
                         const SizedBox(height: 11),
                         Text(
                           'The Ghanaian card game, ready to play with your people.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: const Color(0xFFB0B1B9),
-                                fontSize: 14,
-                                height: 1.55,
-                              ),
+                              ?.copyWith(fontSize: 14, height: 1.55),
                         ),
                         const Spacer(),
                         SizedBox(
@@ -151,7 +151,9 @@ class WelcomeScreen extends StatelessWidget {
                             icon: const Icon(Icons.arrow_forward_rounded),
                             label: const Text('Continue'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF171821),
+                              backgroundColor: isDark
+                                  ? const Color(0xFF171821)
+                                  : SpaColors.deepForest,
                               foregroundColor: Colors.white,
                               minimumSize: const Size(0, 54),
                               shape: const StadiumBorder(),
@@ -167,7 +169,6 @@ class WelcomeScreen extends StatelessWidget {
                           'GHANAIAN SPA • PLAY TOGETHER',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
-                                color: const Color(0xFF8A8996),
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.3,
@@ -317,8 +318,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0C10),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
@@ -334,8 +335,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         margin: const EdgeInsets.only(right: 6),
                         decoration: BoxDecoration(
                           color: index <= _page
-                              ? const Color(0xFFE7B85A)
-                              : const Color(0xFF35363E),
+                              ? colors.primary
+                              : colors.outline,
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
@@ -344,7 +345,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   TextButton(
                     onPressed: _finish,
                     style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFFCFD0D6),
+                      foregroundColor: colors.onSurface,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     child: const Text('Skip'),
@@ -356,8 +357,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 alignment: Alignment.centerRight,
                 child: Text(
                   '${_page + 1} / ${_slides.length}',
-                  style: const TextStyle(
-                    color: Color(0xFF81838D),
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -379,9 +380,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: OutlinedButton(
                   onPressed: _next,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: const Color(0xFF17181E),
-                    side: const BorderSide(color: Color(0xFF383A43)),
+                    foregroundColor: colors.onSurface,
+                    backgroundColor: colors.surface,
+                    side: BorderSide(color: colors.outline),
                     shape: const StadiumBorder(),
                     textStyle: const TextStyle(
                       fontSize: 14,
@@ -430,8 +431,8 @@ class _OnboardingPage extends StatelessWidget {
           Text(
             data.eyebrow,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFFE7B85A),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.8,
@@ -441,11 +442,9 @@ class _OnboardingPage extends StatelessWidget {
           Text(
             data.title,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: Colors.white,
-              fontSize: 28,
-              height: 1.15,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineMedium?.copyWith(fontSize: 28, height: 1.15),
           ),
           const SizedBox(height: 9),
           Padding(
@@ -453,11 +452,9 @@ class _OnboardingPage extends StatelessWidget {
             child: Text(
               data.description,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: const Color(0xFFB0B1B9),
-                fontSize: 13,
-                height: 1.5,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.5),
             ),
           ),
           const SizedBox(height: 18),
@@ -499,7 +496,7 @@ class AccountChoiceScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(26),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.all(Radius.circular(26)),
+                      borderRadius: const BorderRadius.all(Radius.circular(26)),
                       child: Image.asset(
                         'assets/images/ace_and_card_backs.jpeg',
                         fit: BoxFit.cover,
@@ -564,7 +561,7 @@ class _BrandLockup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const foreground = SpaColors.ink;
+    final foreground = Theme.of(context).colorScheme.onSurface;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -7,7 +7,7 @@
 | D-001 | Player counts | Support 2, 3, or 4 players; Quick Match is one human against AI. |
 | D-002 | Four-player format | Select 1 vs 3 or Team 2v2 before play. In 2v2, seats 0/2 and 1/3 are partners; seats 0/1 play Board 1 and seats 2/3 play Board 2 simultaneously from one shared deck. |
 | D-003 | Suit names | Spades = Spa, Hearts = Yet, Clubs = Krin, Diamonds = Kelo. |
-| D-004 | Deck | 35 cards; remove all 2–5 and the Ace of Spades. |
+| D-004 | Deck | 35 cards; remove all 2–5 and the Ace of Spades. A table can instead use all four aces (36 cards) or no aces (32 cards). |
 | D-005 | Deal | Deal 3 cards per player, then 2 per player. |
 | D-006 | Invalid hand | Any all-one-suit hand or hand with no rank above 10 causes a whole-table redeal. |
 | D-007 | Round | Tricks 1-4 score zero. Trick 5 scores 1/2/3 for an 8-Ace/7/6. Matching 6/7 wins by the same player or team on Trick 4 and Trick 5 add a 2/3 point chain bonus. |
@@ -38,6 +38,7 @@ The project owner has not confirmed these yet. They are built and tested, and ea
 | P-008 | AI levels | Casual plays loosely, Street Pro saves its 6s and 7s, and Dry 6 Master also counts every card it has seen. No level sees hidden cards. | `backend/src/game/ai.ts` and `android_app/lib/game/ai.dart` |
 | P-009 | Guests | On Android, guests can play the AI without an account or a connection, and without XP. | `android_app/lib/services/local_ai_game_service.dart` |
 | P-010 | Shuffle | Ten seconds of riffle, overhand, table wash, ribbon, and square up, the same on every phone. | `shuffle_motion` in both clients |
+| P-011 | Choosing a partner | In a Team 2v2 lobby, any player can pick any other as their partner, without being asked to confirm. The latest choice counts until the host starts. | `choosePartner` in `backend/src/rooms/room_store.ts` |
 
 ## Remaining technical work
 

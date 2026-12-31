@@ -34,15 +34,21 @@ class CardTableIllustration extends StatelessWidget {
         return ClipRRect(
           borderRadius: BorderRadius.circular(26),
           child: DecoratedBox(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF171A22),
-                  Color(0xFF101A16),
-                  Color(0xFF121117),
-                ],
+                colors: Theme.of(context).brightness == Brightness.dark
+                    ? const [
+                        Color(0xFF171A22),
+                        Color(0xFF101A16),
+                        Color(0xFF121117),
+                      ]
+                    : const [
+                        Color(0xFFFFFCF5),
+                        Color(0xFFE3EAD6),
+                        Color(0xFFEFE6D0),
+                      ],
               ),
             ),
             child: Stack(
@@ -59,7 +65,9 @@ class CardTableIllustration extends StatelessWidget {
                       color: const Color(0xFF44AE78).withValues(alpha: 0.13),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF44AE78).withValues(alpha: 0.18),
+                          color: const Color(
+                            0xFF44AE78,
+                          ).withValues(alpha: 0.18),
                           blurRadius: 48,
                           spreadRadius: 12,
                         ),

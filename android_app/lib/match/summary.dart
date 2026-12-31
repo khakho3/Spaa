@@ -119,9 +119,9 @@ class _SummaryState extends State<Summary> {
           constraints: const BoxConstraints(maxWidth: 560),
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
           decoration: BoxDecoration(
-            color: TableColors.panel,
+            color: context.spa.panel,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: TableColors.line),
+            border: Border.all(color: context.spa.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,7 +130,7 @@ class _SummaryState extends State<Summary> {
                 _title,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _isMatchOver ? TableColors.gold : Colors.white,
+                  color: _isMatchOver ? context.spa.accent : context.spa.text,
                   fontSize: _isMatchOver ? 26 : 22,
                   fontWeight: FontWeight.w900,
                   height: 1.15,
@@ -151,14 +151,14 @@ class _SummaryState extends State<Summary> {
           onPressed: widget.isBusy
               ? null
               : () => widget.act(widget.session.startNextRound),
-          style: matchButtonStyle(),
+          style: matchButtonStyle(context),
           child: const Text('Shuffle and deal next round'),
         )
       else
         Text(
           '${_room.nameOf(_room.roundWinnerId)} won the round and deals next.',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: TableColors.muted, fontSize: 13),
+          style: TextStyle(color: context.spa.muted, fontSize: 13),
         ),
       Countdown(
         endsAt: _room.actionEndsAt,
@@ -179,7 +179,7 @@ class _SummaryState extends State<Summary> {
             onPressed: widget.isBusy || hasVoted
                 ? null
                 : () => widget.act(widget.session.rematch),
-            style: matchButtonStyle(),
+            style: matchButtonStyle(context),
             child: Text(hasVoted ? 'Waiting for the others…' : 'Play again'),
           ),
           if (rematch.needed.length > 1)
@@ -191,7 +191,7 @@ class _SummaryState extends State<Summary> {
         ],
         FilledButton(
           onPressed: widget.onLeave,
-          style: matchButtonStyle(isPrimary: rematch == null),
+          style: matchButtonStyle(context, isPrimary: rematch == null),
           child: const Text('Back to lobby'),
         ),
         if (_room.isLocal)
@@ -220,9 +220,9 @@ class _RoundResult extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D3F30),
+        color: context.spa.highlight,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF6D5518)),
+        border: Border.all(color: context.spa.accentLine),
       ),
       child: Row(
         children: [
@@ -235,16 +235,16 @@ class _RoundResult extends StatelessWidget {
                 if (tableName != null)
                   Text(
                     tableName!,
-                    style: const TextStyle(
-                      color: TableColors.muted,
+                    style: TextStyle(
+                      color: context.spa.muted,
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 Text(
                   trickHeadline(last, me).title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.spa.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
@@ -253,15 +253,12 @@ class _RoundResult extends StatelessWidget {
                 Text(
                   'Last trick +${last.points - chain}'
                   '${chain > 0 ? ' · chain from trick 4 +$chain' : ''}',
-                  style: const TextStyle(
-                    color: TableColors.muted,
-                    fontSize: 11.5,
-                  ),
+                  style: TextStyle(color: context.spa.muted, fontSize: 11.5),
                 ),
                 TextButton(
                   onPressed: () => showPlayedCards(context, tricks),
                   style: TextButton.styleFrom(
-                    foregroundColor: TableColors.gold,
+                    foregroundColor: context.spa.accent,
                     minimumSize: const Size(0, 30),
                     padding: EdgeInsets.zero,
                     textStyle: const TextStyle(
@@ -276,8 +273,8 @@ class _RoundResult extends StatelessWidget {
           ),
           Text(
             '+${last.points}',
-            style: const TextStyle(
-              color: TableColors.gold,
+            style: TextStyle(
+              color: context.spa.accent,
               fontSize: 27,
               fontWeight: FontWeight.w900,
             ),
@@ -327,7 +324,7 @@ class _Standings extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isMine ? TableColors.gold : Colors.white,
+                      color: isMine ? context.spa.accent : context.spa.text,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -350,15 +347,15 @@ class _Standings extends StatelessWidget {
                         if (gained > 0)
                           TextSpan(
                             text: '  +$gained',
-                            style: const TextStyle(color: Color(0xFF6FDCA9)),
+                            style: TextStyle(color: context.spa.positive),
                           ),
                       ],
                     ),
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.spa.text,
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -398,9 +395,9 @@ class _RewardsState extends State<_Rewards> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFF20391F),
+        color: context.spa.highlight,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF8A6517)),
+        border: Border.all(color: context.spa.accentLine),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,8 +407,8 @@ class _RewardsState extends State<_Rewards> {
               Expanded(
                 child: Text(
                   rankUp == null ? profile.rank : 'New rank: $rankUp',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.spa.text,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
@@ -419,8 +416,8 @@ class _RewardsState extends State<_Rewards> {
               ),
               Text(
                 xpEarned > 0 ? '+$xpEarned XP' : 'No XP this time',
-                style: const TextStyle(
-                  color: TableColors.gold,
+                style: TextStyle(
+                  color: context.spa.accent,
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
@@ -434,7 +431,7 @@ class _RewardsState extends State<_Rewards> {
               padding: const EdgeInsets.only(top: 9),
               child: Text(
                 '${profile.streak} wins in a row',
-                style: const TextStyle(color: Color(0xFFD9E6C9), fontSize: 12),
+                style: TextStyle(color: context.spa.text, fontSize: 12),
               ),
             ),
           for (final achievement in newAchievements)
@@ -463,7 +460,7 @@ class _Report extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          color: color ?? Colors.white,
+          color: color ?? context.spa.text,
           fontSize: 12,
           fontWeight: isName ? FontWeight.w700 : FontWeight.w400,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -480,19 +477,19 @@ class _Report extends StatelessWidget {
         Text(
           '${report.rounds} ${report.rounds == 1 ? 'round' : 'rounds'} '
           'in $minutes min',
-          style: const TextStyle(color: TableColors.muted, fontSize: 11),
+          style: TextStyle(color: context.spa.muted, fontSize: 11),
         ),
         const SizedBox(height: 4),
         Table(
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           columnWidths: const {0: FlexColumnWidth(1.7)},
-          border: const TableBorder(
-            horizontalInside: BorderSide(color: TableColors.line),
+          border: TableBorder(
+            horizontalInside: BorderSide(color: context.spa.line),
           ),
           children: [
             TableRow(
               children: [
-                cell('Player', color: TableColors.muted, isName: true),
+                cell('Player', color: context.spa.muted, isName: true),
                 for (final title in const [
                   'Rounds',
                   'Dry 6',
@@ -500,7 +497,7 @@ class _Report extends StatelessWidget {
                   'Chains',
                   'Best',
                 ])
-                  cell(title, color: TableColors.muted),
+                  cell(title, color: context.spa.muted),
               ],
             ),
             for (final player in report.players)
@@ -517,7 +514,7 @@ class _Report extends StatelessWidget {
                     cell(
                       text,
                       isName: index == 0,
-                      color: player.playerId == me ? TableColors.gold : null,
+                      color: player.playerId == me ? context.spa.accent : null,
                     ),
                 ],
               ),

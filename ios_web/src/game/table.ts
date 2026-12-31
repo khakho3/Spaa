@@ -15,7 +15,18 @@ export const suitName = (suit: string) =>
 export const isRedSuit = (suit: string) => suit === 'HEARTS' || suit === 'DIAMONDS';
 export const cardLabel = (card: Card) => `${rankLabel(card.rank)}${suitLabel(card.suit)}`;
 
-export const deckSize = (room: Pick<Room, 'includeAceOfSpades'>) => (room.includeAceOfSpades ? 36 : 35);
+/** Which aces are in the deck. */
+export type AceRule = 'NONE' | 'NO_SPADE' | 'ALL';
+type AceSettings = Pick<Room, 'includeAceOfSpades' | 'includeAces'>;
+export const ACE_RULES: Array<{ rule: AceRule; title: string; cards: number }> = [
+  { rule: 'NONE', title: 'No aces', cards: 32 },
+  { rule: 'NO_SPADE', title: 'No A♠\uFE0E', cards: 35 },
+  { rule: 'ALL', title: 'All aces', cards: 36 },
+];
+/** The usual deck, unless the table says otherwise. */
+export const acesOf = (room: AceSettings) => ACE_RULES[room.includeAces === false ? 0 : room.includeAceOfSpades ? 2 : 1]!;
+export const aceSettings = (rule: AceRule) => ({ includeAces: rule !== 'NONE', includeAceOfSpades: rule === 'ALL' });
+export const deckSize = (room: AceSettings) => acesOf(room).cards;
 
 export function legalCards(hand: Card[], plays: Play[]): Card[] {
   const ledSuit = plays[0]?.card.suit;

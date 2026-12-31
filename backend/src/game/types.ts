@@ -131,6 +131,8 @@ export interface Room {
   gameMode: GameMode;
   aiDifficulty: AiDifficulty;
   includeAceOfSpades: boolean;
+  /** False when the game is played without any ace. */
+  includeAces: boolean;
   turnTimerSeconds: TurnTimerSeconds;
   turnEndsAt: number | null;
   scoringMode: ScoringMode;
@@ -209,6 +211,8 @@ export interface RoomView {
   gameMode: GameMode;
   aiDifficulty: AiDifficulty;
   includeAceOfSpades: boolean;
+  /** False when the game is played without any ace. */
+  includeAces: boolean;
   turnTimerSeconds: TurnTimerSeconds;
   turnEndsAt: number | null;
   scoringMode: ScoringMode;
@@ -267,6 +271,8 @@ export interface RoomPreview {
   scoringMode: ScoringMode;
   maxPlayers: MaxPlayers;
   includeAceOfSpades: boolean;
+  /** False when the game is played without any ace. */
+  includeAces: boolean;
   turnTimerSeconds: TurnTimerSeconds;
   phase: GamePhase;
   players: RoomPreviewPlayer[];

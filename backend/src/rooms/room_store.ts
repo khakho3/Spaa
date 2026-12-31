@@ -78,6 +78,7 @@ export class RoomStore {
     scoringMode?: ScoringMode;
     aiDifficulty?: AiDifficulty;
     includeAceOfSpades?: boolean;
+    includeAces?: boolean;
     turnTimerSeconds?: TurnTimerSeconds;
   }): Room {
     if (!Number.isSafeInteger(input.targetScore) || input.targetScore < 1) {
@@ -87,6 +88,8 @@ export class RoomStore {
     if (![2, 3, 4].includes(maxPlayers)) {
       throw new GameError('INVALID_PLAYER_COUNT', 'A Spa table supports two, three, or four players.');
     }
+    // Older clients do not send it, and mean the usual deck.
+    const includeAces = input.includeAces !== false;
     const scoringMode = input.scoringMode ?? 'INDIVIDUAL';
     const aiDifficulty = input.aiDifficulty ?? 'STREET_PRO';
     const turnTimerSeconds = input.turnTimerSeconds ?? 12;
@@ -122,7 +125,8 @@ export class RoomStore {
       targetScore: input.targetScore,
       gameMode: 'PRIVATE',
       aiDifficulty,
-      includeAceOfSpades: input.includeAceOfSpades ?? false,
+      includeAceOfSpades: includeAces && (input.includeAceOfSpades ?? false),
+      includeAces,
       turnTimerSeconds,
       turnEndsAt: null,
       scoringMode,
@@ -189,6 +193,7 @@ export class RoomStore {
     scoringMode?: ScoringMode;
     aiDifficulty?: AiDifficulty;
     includeAceOfSpades?: boolean;
+    includeAces?: boolean;
   }): Room {
     const room = this.createRoom({
       playerId: input.playerId,
@@ -200,6 +205,7 @@ export class RoomStore {
       scoringMode: input.scoringMode,
       aiDifficulty: input.aiDifficulty,
       includeAceOfSpades: input.includeAceOfSpades,
+      includeAces: input.includeAces,
     });
     room.gameMode = 'AI';
     for (let seat = 1; seat < room.maxPlayers; seat += 1) {
@@ -276,6 +282,7 @@ export class RoomStore {
       scoringMode: room.scoringMode,
       maxPlayers: room.maxPlayers,
       includeAceOfSpades: room.includeAceOfSpades,
+      includeAces: room.includeAces,
       turnTimerSeconds: room.turnTimerSeconds,
       phase: room.phase,
       players: room.players.map((player) => ({
@@ -435,6 +442,30 @@ export class RoomStore {
     const player = room.players.find((candidate) => candidate.id === playerId)!;
     player.seatIndex = seatIndex;
     player.teamId = room.scoringMode === 'TEAM_2V2' ? seatIndex % 2 : null;
+    room.players.sort((a, b) => a.seatIndex - b.seatIndex);
+    return room;
+  }
+
+  /** Partners sit opposite each other, so the chosen player swaps into that seat. */
+  choosePartner(roomCode: string, playerId: string, partnerId: string): Room {
+    const room = this.getRoom(roomCode);
+    this.requireMember(room, playerId);
+    if (room.phase !== 'WAITING_FOR_PLAYERS') {
+      throw new GameError('SEAT_CHANGE_CLOSED', 'Partners can only be changed before the game starts.');
+    }
+    if (room.scoringMode !== 'TEAM_2V2') {
+      throw new GameError('TEAM_MODE_REQUIRED', 'Partners can only be chosen in Team 2v2.');
+    }
+    const partner = room.players.find((candidate) => candidate.id === partnerId);
+    if (!partner || partnerId === playerId) {
+      throw new GameError('INVALID_PARTNER', 'Choose another player at this table.');
+    }
+    const player = room.players.find((candidate) => candidate.id === playerId)!;
+    const opposite = (player.seatIndex + 2) % 4;
+    const displaced = room.players.find((candidate) => candidate.seatIndex === opposite);
+    if (displaced) displaced.seatIndex = partner.seatIndex;
+    partner.seatIndex = opposite;
+    for (const candidate of room.players) candidate.teamId = candidate.seatIndex % 2;
     room.players.sort((a, b) => a.seatIndex - b.seatIndex);
     return room;
   }

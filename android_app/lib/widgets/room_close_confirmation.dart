@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import 'spa_setup_widgets.dart';
+import '../theme/spa_theme.dart';
 
 Future<bool?> showRoomCloseConfirmation(
   BuildContext context, {
@@ -18,9 +18,9 @@ Future<bool?> showRoomCloseConfirmation(
       constraints: const BoxConstraints(maxWidth: 280),
       padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
       decoration: BoxDecoration(
-        color: const Color(0xFF073426),
+        color: dialogContext.spa.panel,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFC34D50), width: 1),
+        border: Border.all(color: TableColors.dangerLine, width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.28),
@@ -35,8 +35,8 @@ Future<bool?> showRoomCloseConfirmation(
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: dialogContext.spa.text,
               fontSize: 14,
               fontWeight: FontWeight.w800,
             ),
@@ -45,8 +45,8 @@ Future<bool?> showRoomCloseConfirmation(
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFFB5CDBF),
+            style: TextStyle(
+              color: dialogContext.spa.muted,
               fontSize: 10,
               height: 1.35,
             ),
@@ -128,21 +128,21 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFC34D50)),
+              border: Border.all(color: TableColors.dangerLine),
             ),
             child: Stack(
               fit: StackFit.expand,
               children: [
                 Row(
-                  children: const [
+                  children: [
                     Expanded(
                       child: ColoredBox(
-                        color: Color(0xFF083D2F),
+                        color: context.spa.row,
                         child: Center(
                           child: Text(
                             'No',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: context.spa.text,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -150,14 +150,14 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
                         ),
                       ),
                     ),
-                    Expanded(
+                    const Expanded(
                       child: ColoredBox(
-                        color: spaSetupGold,
+                        color: TableColors.gold,
                         child: Center(
                           child: Text(
                             'Yes',
                             style: TextStyle(
-                              color: spaSetupGreen,
+                              color: TableColors.green,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -183,10 +183,10 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
                       color: selectedSide == 0
                           ? null
                           : selectedSide < 0
-                          ? const Color(0xFF0A4635)
-                          : spaSetupGold,
+                          ? context.spa.option
+                          : TableColors.gold,
                       borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: const Color(0xFFC34D50)),
+                      border: Border.all(color: TableColors.dangerLine),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.18),
@@ -199,27 +199,29 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
                       fit: StackFit.expand,
                       children: [
                         if (selectedSide == 0)
-                          const Row(
+                          Row(
                             children: [
                               Expanded(
-                                child: ColoredBox(color: Color(0xFF0A4635)),
+                                child: ColoredBox(color: context.spa.option),
                               ),
-                              Expanded(child: ColoredBox(color: spaSetupGold)),
+                              const Expanded(
+                                child: ColoredBox(color: TableColors.gold),
+                              ),
                             ],
                           ),
                         Center(
                           child: selectedSide == 0
-                              ? const Row(
+                              ? Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
                                       Icons.arrow_left_rounded,
-                                      color: spaSetupGold,
+                                      color: context.spa.accent,
                                       size: 20,
                                     ),
-                                    Icon(
+                                    const Icon(
                                       Icons.arrow_right_rounded,
-                                      color: spaSetupGreen,
+                                      color: TableColors.green,
                                       size: 20,
                                     ),
                                   ],
@@ -230,8 +232,8 @@ class _SlideCloseChoiceState extends State<SlideCloseChoice> {
                                       : Icons
                                             .keyboard_double_arrow_right_rounded,
                                   color: selectedSide < 0
-                                      ? spaSetupGold
-                                      : spaSetupGreen,
+                                      ? context.spa.accent
+                                      : TableColors.green,
                                   size: 21,
                                 ),
                         ),

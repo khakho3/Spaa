@@ -6,11 +6,9 @@ import 'package:flutter/services.dart';
 import '../services/game_server_service.dart';
 import '../services/spa_auth_service.dart';
 import '../widgets/room_preview_card.dart';
+import '../theme/spa_theme.dart';
 import '../widgets/spa_setup_widgets.dart';
 
-const _joinGreen = Color(0xFF063D31);
-const _joinGold = Color(0xFFFFC21C);
-const _joinMuted = Color(0xFF9BC8B5);
 const _localTablePreview = bool.fromEnvironment(
   'SPAA_LOCAL_TABLE_PREVIEW',
   defaultValue: false,
@@ -172,7 +170,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _joinGreen,
+      backgroundColor: context.spa.page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) {
@@ -201,7 +199,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                             'Join Table',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: Colors.white,
+                              color: context.spa.text,
                               fontSize: 17 * scale,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -0.25,
@@ -224,16 +222,16 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     vertical: 5 * scale,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF073426),
+                    color: context.spa.panel,
                     borderRadius: BorderRadius.circular(16 * scale),
                     border: Border.all(
-                      color: _joinGold.withValues(alpha: 0.42),
+                      color: context.spa.accent.withValues(alpha: 0.42),
                     ),
                   ),
                   child: Text(
                     'Enter a 5-letter code or open a WhatsApp invite',
                     style: TextStyle(
-                      color: _joinGold,
+                      color: context.spa.accent,
                       fontSize: 9 * scale,
                       fontWeight: FontWeight.w700,
                     ),
@@ -252,7 +250,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                         child: Text(
                           'ROOM CODE',
                           style: TextStyle(
-                            color: _joinMuted,
+                            color: context.spa.muted,
                             fontSize: 9.5 * scale,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
@@ -260,7 +258,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                         ),
                       ),
                       Material(
-                        color: const Color(0xFF073426),
+                        color: context.spa.panel,
                         borderRadius: BorderRadius.circular(16 * scale),
                         child: InkWell(
                           onTap: _pasteCode,
@@ -273,7 +271,9 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16 * scale),
                               border: Border.all(
-                                color: _joinGold.withValues(alpha: 0.45),
+                                color: context.spa.accent.withValues(
+                                  alpha: 0.45,
+                                ),
                               ),
                             ),
                             child: Row(
@@ -282,13 +282,13 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                 Icon(
                                   Icons.content_paste_rounded,
                                   size: 12 * scale,
-                                  color: _joinGold,
+                                  color: context.spa.accent,
                                 ),
                                 SizedBox(width: 4 * scale),
                                 Text(
                                   'Paste',
                                   style: TextStyle(
-                                    color: _joinGold,
+                                    color: context.spa.accent,
                                     fontSize: 9 * scale,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -363,7 +363,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                           height: 4 * scale,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
-                                            color: _joinGold.withValues(
+                                            color: TableColors.gold.withValues(
                                               alpha: 0.65,
                                             ),
                                           ),
@@ -443,7 +443,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     'Table not found',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: const Color(0xFFFF7777),
+                      color: context.spa.negative,
                       fontSize: 11 * scale,
                       fontWeight: FontWeight.w800,
                     ),
@@ -452,14 +452,17 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                   Text(
                     'Check the code, paste another one, and search again.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: _joinMuted, fontSize: 8.5 * scale),
+                    style: TextStyle(
+                      color: context.spa.muted,
+                      fontSize: 8.5 * scale,
+                    ),
                   ),
                 ] else
                   Text(
                     'Type the code shared by the host',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: _joinMuted,
+                      color: context.spa.muted,
                       fontSize: 9 * scale,
                       fontWeight: FontWeight.w500,
                     ),
@@ -481,10 +484,10 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                     height: 44 * scale,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: _joinGold,
-                        foregroundColor: _joinGreen,
-                        disabledBackgroundColor: _joinGold,
-                        disabledForegroundColor: _joinGreen,
+                        backgroundColor: TableColors.gold,
+                        foregroundColor: TableColors.green,
+                        disabledBackgroundColor: TableColors.gold,
+                        disabledForegroundColor: TableColors.green,
                         padding: EdgeInsets.symmetric(horizontal: 10 * scale),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12 * scale),
@@ -503,7 +506,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                           Text(
                             _buttonLabel,
                             style: TextStyle(
-                              color: _joinGreen,
+                              color: TableColors.green,
                               fontSize: 11.5 * scale,
                               fontWeight: FontWeight.w800,
                             ),
@@ -515,13 +518,13 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                                   height: 14 * scale,
                                   child: const CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: _joinGreen,
+                                    color: TableColors.green,
                                   ),
                                 )
                               : Icon(
                                   Icons.arrow_forward_rounded,
                                   size: 14 * scale,
-                                  color: _joinGreen,
+                                  color: TableColors.green,
                                 ),
                         ],
                       ),

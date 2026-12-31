@@ -59,6 +59,7 @@ Email confirmation links return to Android through `com.ghanaian.spa.app://login
 | `create_room` | Client to server | Request creation of a private room. |
 | `join_room` | Client to server | Join a room or request reconnection to a seat. |
 | `choose_seat` | Client to server | Move to an open seat while the room is waiting. |
+| `choose_partner` | Client to server | In a Team 2v2 lobby, seat another player opposite the sender. Whoever sat there takes that player's old seat. |
 | `set_scoring_mode` | Client to server | Let the host choose Individual or Team 2v2 in a four-player lobby. |
 | `start_room` | Client to server | Let the host start a full four-player table after seat selection. |
 | `quick_match_ai` | Client to server | Start an AI match with a selected total of 2, 3, or 4 players. |

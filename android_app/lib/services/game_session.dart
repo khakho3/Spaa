@@ -19,6 +19,9 @@ abstract interface class GameSession {
   Stream<String> get closures;
 
   Future<void> chooseSeat(int seatIndex);
+
+  /// Seats another player opposite this one, which makes them a team in 2v2.
+  Future<void> choosePartner(String playerId);
   Future<void> setScoringMode(String scoringMode);
   Future<void> startRoom();
   Future<void> closeRoom();

@@ -64,6 +64,31 @@ describe('connections', () => {
   });
 });
 
+test('choosing a partner reseats the table for everybody', async () => {
+  const { code, players } = await privateTable(
+    ['pair host', 'pair two', 'pair three', 'pair four'], { scoringMode: 'TEAM_2V2' },
+  );
+  const [host, second] = players;
+  const teams = (state: RoomView) => Object.fromEntries(state.players.map((p) => [p.name, p.teamId]));
+  const before = (await host!.call('choose_seat', { roomCode: code, seatIndex: 9 })).error?.code;
+  assert.equal(before, 'INVALID_SEAT');
+
+  const preview = await host!.call('preview_room', { roomCode: code });
+  const seated = preview.data.preview.players as Array<{ id: string; name: string; seatIndex: number }>;
+  const partnerId = seated.find((entry) => entry.seatIndex === 1)!.id;
+  const reply = await host!.call('choose_partner', { roomCode: code, partnerId });
+  assert.equal(reply.ok, true);
+  const state = reply.data.state as RoomView;
+  const mine = state.players.find((entry) => entry.id === state.myPlayerId)!;
+  const partner = state.players.find((entry) => entry.id === partnerId)!;
+  assert.equal(partner.teamId, mine.teamId);
+  assert.equal(partner.seatIndex, (mine.seatIndex + 2) % 4);
+  assert.deepEqual(Object.values(teams(state)).sort(), [0, 0, 1, 1]);
+
+  // The others hear about it without asking.
+  await second!.until((view) => view.players.find((entry) => entry.id === partnerId)?.seatIndex === partner.seatIndex);
+});
+
 // Every test uses its own players and tables, so these can share one server at the same time.
 describe('whole matches', { concurrency: true }, () => {
   for (const [label, options] of [

@@ -4,8 +4,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/spa_theme.dart';
 import '../widgets/room_close_confirmation.dart';
-import '../widgets/spa_setup_widgets.dart';
 
 class TableLobbyScreen extends StatefulWidget {
   const TableLobbyScreen({
@@ -75,7 +75,7 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
     final displayCode = widget.roomCode.split('').join(' ');
 
     return Scaffold(
-      backgroundColor: spaSetupGreen,
+      backgroundColor: context.spa.page,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) {
@@ -102,7 +102,7 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                                 'Table Lobby',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: context.spa.text,
                                   fontSize: 17 * scale,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: -0.25,
@@ -123,18 +123,16 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                         12 * scale,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF073426).withValues(alpha: 0.94),
+                        color: context.spa.panel,
                         borderRadius: BorderRadius.circular(17 * scale),
-                        border: Border.all(
-                          color: const Color(0xFF6C5C13).withValues(alpha: 0.8),
-                        ),
+                        border: Border.all(color: context.spa.accentLine),
                       ),
                       child: Column(
                         children: [
                           Text(
                             'TABLE CODE',
                             style: TextStyle(
-                              color: spaSetupGold,
+                              color: context.spa.accent,
                               fontSize: 9.5 * scale,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 0.7,
@@ -148,19 +146,15 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                               horizontal: 8 * scale,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF00271E),
+                              color: context.spa.well,
                               borderRadius: BorderRadius.circular(12 * scale),
-                              border: Border.all(
-                                color: const Color(
-                                  0xFF6C5C13,
-                                ).withValues(alpha: 0.8),
-                              ),
+                              border: Border.all(color: context.spa.accentLine),
                             ),
                             child: Text(
                               displayCode,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: const Color(0xFFFFD77B),
+                                color: context.spa.accent,
                                 fontSize: 23 * scale,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.2 * scale,
@@ -174,8 +168,8 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                             height: 39 * scale,
                             child: FilledButton(
                               style: FilledButton.styleFrom(
-                                backgroundColor: spaSetupGold,
-                                foregroundColor: spaSetupGreen,
+                                backgroundColor: TableColors.gold,
+                                foregroundColor: TableColors.green,
                                 padding: EdgeInsets.zero,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(
@@ -198,7 +192,7 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                             '${widget.deckCount} Cards • ${widget.format} • ${widget.targetScore} Pts',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: spaSetupMuted,
+                              color: context.spa.muted,
                               fontSize: 9.5 * scale,
                               fontWeight: FontWeight.w500,
                             ),
@@ -220,12 +214,14 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: spaSetupGold.withValues(alpha: 0.55),
+                                    color: context.spa.accent.withValues(
+                                      alpha: 0.55,
+                                    ),
                                     width: 1,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: spaSetupGold.withValues(
+                                      color: context.spa.accent.withValues(
                                         alpha: 0.08,
                                       ),
                                       blurRadius: 18 * scale,
@@ -239,14 +235,12 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: const Color(0xFF0A4937),
-                                    border: Border.all(
-                                      color: const Color(0xFF1B6047),
-                                    ),
+                                    color: context.spa.option,
+                                    border: Border.all(color: context.spa.line),
                                   ),
                                   child: Icon(
                                     Icons.groups_rounded,
-                                    color: spaSetupGold,
+                                    color: context.spa.accent,
                                     size: 25 * scale,
                                   ),
                                 ),
@@ -256,7 +250,7 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                                 'Waiting for participants',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: context.spa.text,
                                   fontSize: 14 * scale,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -276,8 +270,8 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color: index < _visibleDots
-                                          ? spaSetupGold
-                                          : spaSetupGold.withValues(
+                                          ? context.spa.accent
+                                          : context.spa.accent.withValues(
                                               alpha: 0.28,
                                             ),
                                     ),
@@ -300,7 +294,7 @@ class _TableLobbyScreenState extends State<TableLobbyScreen> {
                         'Preview only. Other players can’t join with this code yet.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: spaSetupMuted,
+                          color: context.spa.muted,
                           fontSize: 8.5 * scale,
                           height: 1.25,
                         ),
@@ -333,11 +327,11 @@ class _BackButton extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFF3C705B)),
+        border: Border.all(color: context.spa.ring),
       ),
       child: Icon(
         Icons.arrow_back_rounded,
-        color: spaSetupGold,
+        color: context.spa.accent,
         size: 17 * scale,
       ),
     ),

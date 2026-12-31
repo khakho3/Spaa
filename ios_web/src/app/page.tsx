@@ -6,6 +6,7 @@ import { io, Socket } from 'socket.io-client';
 import { EffectsLayer } from '@/effects/effects_layer';
 import { wakeSound } from '@/effects/sound';
 import { resetClock, syncClock } from '@/game/clock';
+import { aceSettings, type AceRule } from '@/game/table';
 import type { Leaderboard, LeaderboardScope, MatchProgress, PlayerProfile, Room } from '@/game/types';
 import { supabase } from '@/lib/supabase';
 import { MatchScreen } from './match_screen';
@@ -64,7 +65,7 @@ function SpaApp() {
   const [quickPlayerCount, setQuickPlayerCount] = useState(3);
   const [quickScoringMode, setQuickScoringMode] = useState('INDIVIDUAL');
   const [aiDifficulty, setAiDifficulty] = useState('STREET_PRO');
-  const [includeAceOfSpades, setIncludeAceOfSpades] = useState(false);
+  const [aces, setAces] = useState<AceRule>('NO_SPADE');
   const [turnTimerSeconds, setTurnTimerSeconds] = useState(12);
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomPreview, setRoomPreview] = useState<SpaPreview | null>(null);
@@ -229,11 +230,11 @@ function SpaApp() {
   }
 
   async function createRoom() {
-    const { data } = await emit('create_room', { targetScore: Number(targetScore), maxPlayers: playerCount, scoringMode: playerCount === 4 ? scoringMode : 'INDIVIDUAL', includeAceOfSpades, turnTimerSeconds });
+    const { data } = await emit('create_room', { targetScore: Number(targetScore), maxPlayers: playerCount, scoringMode: playerCount === 4 ? scoringMode : 'INDIVIDUAL', ...aceSettings(aces), turnTimerSeconds });
     if (data?.state) enterRoom(data.state);
   }
   async function quickMatch() {
-    const { data } = await emit('quick_match_ai', { targetScore: Number(targetScore), playerCount: quickPlayerCount, scoringMode: quickPlayerCount === 4 ? quickScoringMode : 'INDIVIDUAL', aiDifficulty, includeAceOfSpades });
+    const { data } = await emit('quick_match_ai', { targetScore: Number(targetScore), playerCount: quickPlayerCount, scoringMode: quickPlayerCount === 4 ? quickScoringMode : 'INDIVIDUAL', aiDifficulty, ...aceSettings(aces) });
     if (data?.state) enterRoom(data.state);
   }
   function finishOnboarding() {
@@ -341,7 +342,7 @@ function SpaApp() {
     playerCount={quickPlayerCount} setPlayerCount={setQuickPlayerCount}
     scoringMode={quickScoringMode} setScoringMode={setQuickScoringMode}
     difficulty={aiDifficulty} setDifficulty={setAiDifficulty}
-    includeAce={includeAceOfSpades} setIncludeAce={setIncludeAceOfSpades}
+    aces={aces} setAces={setAces}
     target={targetScore} setTarget={setTargetScore}
     disabled={!serverConnected} connected={serverConnected} busy={busy} notice={notice}
     onBack={() => { setScreen('home'); setNotice(''); }}
@@ -351,7 +352,7 @@ function SpaApp() {
   if (!room && screen === 'create') return <CreateTableSetup
     playerCount={playerCount} setPlayerCount={setPlayerCount}
     scoringMode={scoringMode} setScoringMode={setScoringMode}
-    includeAce={includeAceOfSpades} setIncludeAce={setIncludeAceOfSpades}
+    aces={aces} setAces={setAces}
     target={targetScore} setTarget={setTargetScore}
     timer={turnTimerSeconds} setTimer={setTurnTimerSeconds}
     disabled={!serverConnected} busy={busy} notice={notice}
@@ -399,6 +400,7 @@ function SpaApp() {
       onInvite={() => void inviteFriends()}
       onStart={() => void run(() => emit('start_room', { roomCode: room.roomCode }))}
       onMode={(mode) => void run(() => emit('set_scoring_mode', { roomCode: room.roomCode, scoringMode: mode }))}
+      onPartner={(partnerId) => void run(() => emit('choose_partner', { roomCode: room.roomCode, partnerId }))}
       onSeat={(seatIndex) => void run(() => emit('choose_seat', { roomCode: room.roomCode, seatIndex }))}
     />
     {closeChoice && <RoomCloseDialog

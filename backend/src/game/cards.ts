@@ -1,21 +1,24 @@
 import { randomInt } from 'node:crypto';
 
-import { RANKS, SUITS, type Card, type PlayedCard, type Rank } from './types.js';
+import { RANKS, SUITS, type Card, type PlayedCard, type Rank, type Room } from './types.js';
 
-/** The Spa deck in a fixed order: 35 cards, or 36 with the Ace of Spades. */
-export function deckCards(includeAceOfSpades: boolean): Card[] {
+/** Which aces are in the deck: a game without aces never has the Ace of Spades. */
+export type AceSettings = Pick<Room, 'includeAceOfSpades' | 'includeAces'>;
+
+/** The Spa deck in a fixed order: 35 cards, 36 with the Ace of Spades, or 32 without any ace. */
+export function deckCards({ includeAceOfSpades, includeAces }: AceSettings): Card[] {
   const cards: Card[] = [];
   for (const suit of SUITS) {
     for (const rank of RANKS) {
-      if (suit === 'SPADES' && rank === 14 && !includeAceOfSpades) continue;
+      if (rank === 14 && (!includeAces || (suit === 'SPADES' && !includeAceOfSpades))) continue;
       cards.push({ id: `${rank}_${suit}`, suit, rank });
     }
   }
   return cards;
 }
 
-export function createDeck(includeAceOfSpades = false): Card[] {
-  const cards = deckCards(includeAceOfSpades);
+export function createDeck(settings: AceSettings): Card[] {
+  const cards = deckCards(settings);
   for (let index = cards.length - 1; index > 0; index -= 1) {
     const swapIndex = randomInt(index + 1);
     [cards[index], cards[swapIndex]] = [cards[swapIndex]!, cards[index]!];

@@ -9,7 +9,7 @@ Be the first player, or the first team in a four-player game, to reach the table
 - Play with 2, 3, or 4 players.
 - Two- and three-player games are individual: every player competes for their own score.
 - Four-player rooms can use Individual (1 vs 3) or Team 2v2 scoring. In Team 2v2, opposite seats 0 and 2 form one partnership; seats 1 and 3 form the other. Each team shares one score.
-- In a four-player room, players can choose an open seat before the host starts the game. The host selects 1 vs 3 or 2 vs 2 before play begins.
+- In a four-player room, players can choose an open seat before the host starts the game. The host selects 1 vs 3 or 2 vs 2 before play begins. In 2 vs 2, players can also choose their partner until the host starts the game, even when every seat is taken.
 - Partners do not use table talk or signals. Play is the only way to communicate.
 
 ## Deck and card order
@@ -20,7 +20,7 @@ Use a standard deck after removing every 2, 3, 4, and 5, and the Ace of Spades. 
 
 The Ace of Spades is absent. The local suit names are:
 
-Quick Match defaults to this 35-card deck and can optionally include the Ace of Spades for a 36-card game. When included, the Ace of Spades is the highest spade.
+Every table defaults to this 35-card deck. Whoever sets the table up can choose two others: all four aces for a 36-card game, where the Ace of Spades is the highest spade, or no aces at all for a 32-card game, where the King is the highest card of every suit.
 
 | Standard suit | Spa name |
 |---|---|

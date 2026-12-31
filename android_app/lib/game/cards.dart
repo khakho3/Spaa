@@ -4,11 +4,13 @@ import 'room.dart';
 
 const int tricksPerRound = 5;
 
-/// The Spa deck in a fixed order: 35 cards, or 36 with the Ace of Spades.
-List<SpaCard> deckCards({required bool includeAceOfSpades}) => [
+/// The Spa deck in a fixed order.
+List<SpaCard> deckCards(AceRule aces) => [
   for (final suit in Suit.values)
     for (var rank = 6; rank <= 14; rank++)
-      if (includeAceOfSpades || suit != Suit.spades || rank != 14)
+      if (rank != 14 ||
+          aces == AceRule.all ||
+          (aces == AceRule.noSpade && suit != Suit.spades))
         SpaCard.of(rank, suit),
 ];
 

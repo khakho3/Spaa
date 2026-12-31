@@ -83,7 +83,7 @@ export function prepareDeckCut(
     throw new GameError('INVALID_DECK_CUT', 'Two different players are needed to cut the deck.');
   }
 
-  room.deck = createDeck(room.includeAceOfSpades);
+  room.deck = createDeck(room);
   room.shufflerId = shufflerId;
   room.cutterId = cutterId;
   room.cutCount = null;
@@ -230,6 +230,7 @@ export function chooseAiCard(room: Room, playerId: string, boardId?: BoardId): C
         }),
       ),
       includeAceOfSpades: room.includeAceOfSpades,
+      includeAces: room.includeAces,
     },
     room.aiDifficulty,
   );
@@ -270,7 +271,7 @@ export function playAiTurns(room: Room): void {
 export function dealRound(
   room: Room,
   starterId: string,
-  deck = createDeck(room.includeAceOfSpades),
+  deck = createDeck(room),
 ): void {
   const starterIndex = room.players.findIndex((player) => player.id === starterId);
   if (starterIndex < 0) throw new GameError('NOT_IN_ROOM', 'The shuffler is not seated.');
@@ -906,6 +907,7 @@ export function roomView(room: Room, playerId: string): RoomView {
     gameMode: room.gameMode,
     aiDifficulty: room.aiDifficulty,
     includeAceOfSpades: room.includeAceOfSpades,
+    includeAces: room.includeAces,
     turnTimerSeconds: room.turnTimerSeconds,
     turnEndsAt: room.turnEndsAt,
     scoringMode: room.scoringMode,

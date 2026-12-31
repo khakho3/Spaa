@@ -48,6 +48,13 @@ Authenticate a socket connection before accepting game actions. The Node backend
 
 Invalid or expired credentials must not reclaim a seat. The policy for credential rotation, expiry, and account recovery remains to be designed.
 
+## 4.1 Friends
+
+- A request needs the other player's code, or a table or tournament shared with them.
+- Only friends can see whether a player is online.
+- A declined request is not announced to the sender, and cannot be sent again.
+- At most 50 requests can wait for one player's answer.
+
 ## 5. Transport and request safeguards
 
 - Use HTTPS and secure WebSocket connections.

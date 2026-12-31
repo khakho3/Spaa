@@ -7,6 +7,8 @@ import { legalCards } from '../../src/game/cards.js';
 import { timings } from '../../src/game/timing.js';
 import type { RoomView } from '../../src/game/types.js';
 import type { MatchProgress } from '../../src/stats/progression.js';
+import { FriendStore } from '../../src/friends/friend_store.js';
+import type { TournamentView } from '../../src/tournaments/tournament_store.js';
 import { StatsStore } from '../../src/stats/stats_store.js';
 
 const WAIT_LIMIT_MS = 8_000;
@@ -29,10 +31,12 @@ export class TestPlayer {
   readonly states: RoomView[] = [];
   readonly progress: MatchProgress[] = [];
   readonly closedRooms: string[] = [];
+  readonly tournaments: TournamentView[] = [];
 
   constructor(readonly id: string, readonly socket: Socket) {
     socket.on('room_state', (state: RoomView) => this.states.push(state));
     socket.on('match_progress', (progress: MatchProgress) => this.progress.push(progress));
+    socket.on('tournament_state', (tournament: TournamentView) => this.tournaments.push(tournament));
     socket.on('room_closed', ({ roomCode }: { roomCode: string }) => this.closedRooms.push(roomCode));
   }
 
@@ -55,6 +59,28 @@ export class TestPlayer {
       }
       await pause(5);
     }
+  }
+
+  async untilTournament(matches: (tournament: TournamentView) => boolean): Promise<TournamentView> {
+    const deadline = Date.now() + 2 * WAIT_LIMIT_MS;
+    for (;;) {
+      const found = this.tournaments.find(matches);
+      if (found) return found;
+      if (Date.now() > deadline) {
+        throw new Error(`Timed out waiting. Last tournament: ${JSON.stringify(this.tournaments.at(-1))}`);
+      }
+      await pause(5);
+    }
+  }
+
+  /** Sits down at every tournament table this player is called to, as the clients do. */
+  followTournament(): void {
+    let seatedAt = '';
+    this.socket.on('tournament_state', ({ myRoomCode }: TournamentView) => {
+      if (myRoomCode === null || myRoomCode === seatedAt) return;
+      seatedAt = myRoomCode;
+      this.socket.emit('join_room', { roomCode: myRoomCode });
+    });
   }
 
   /** Makes every decision this player is asked for, as a simple bot would. */
@@ -105,6 +131,7 @@ export async function startTestServer(): Promise<TestServer> {
       return { id: token, name: token.toUpperCase(), publicName: token };
     },
     stats,
+    friends: new FriendStore(),
   });
   await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;

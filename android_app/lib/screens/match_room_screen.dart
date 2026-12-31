@@ -72,17 +72,18 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
     }
   }
 
-  /// Back from a lobby to where the table was chosen; from a match, to the home
-  /// screen.
-  void _exit([String? reason]) {
-    if (!mounted) return;
+  /// Back from a lobby to where the table was chosen; from a tournament match, to
+  /// the tournament; from any other match, to the home screen.
+  void _exit([String? reason, bool leavesTournament = false]) {
+    // The tournament underneath may have closed this screen already.
+    if (!mounted || !(ModalRoute.of(context)?.isActive ?? false)) return;
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    if (_isLobby) {
-      // An open dialog sits on top of the lobby and has to go first.
-      final lobby = ModalRoute.of(context);
+    if (_isLobby || (_room.tournament != null && !leavesTournament)) {
+      // An open dialog sits on top and has to go first.
+      final here = ModalRoute.of(context);
       navigator
-        ..popUntil((route) => route == lobby)
+        ..popUntil((route) => route == here)
         ..pop();
     } else {
       navigator.popUntil((route) => route.isFirst);
@@ -112,6 +113,11 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
         'Leave the match?',
         'The match counts as a loss.',
       ),
+      Room(tournament: _?) => (
+        'Leave the tournament?',
+        'The AI plays for you from now on. You can come back with the '
+            'tournament code.',
+      ),
       _ => (
         'Leave the match?',
         'The AI takes over your seat and the match counts as a loss. While the '
@@ -135,7 +141,7 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
       });
       return;
     }
-    _exit();
+    _exit(null, _room.phase != RoomPhase.matchOver);
     unawaited(widget.session.leaveRoom());
   }
 

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
+import { APPEARANCE_SCRIPT } from '@/appearance';
 import './globals.css';
 import './match.css';
+import './social.css';
 
 export const metadata: Metadata = {
   title: 'Spa · Ghanaian Card Game',
@@ -16,5 +18,9 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  // The script sets data-theme before React starts, which React would otherwise report as a mismatch.
+  return <html lang="en" suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} /></head>
+    <body>{children}</body>
+  </html>;
 }

@@ -5,18 +5,21 @@ import { burst, burstFrom } from '@/effects/effects_layer';
 import { playSound } from '@/effects/sound';
 import { useCountdown } from '@/game/hooks';
 import { canDealNextRound, nameOf, trickHeadline } from '@/game/table';
-import type { MatchProgress, MatchReport, Room, Trick } from '@/game/types';
+import type { Friends, MatchProgress, MatchReport, Room, Trick } from '@/game/types';
+import { AddTablemates, type FriendAction } from './friends_pieces';
 import { AchievementRow, RankMeter } from './progress_pieces';
 import { CardFace, type Act } from './table_pieces';
 
 const teamName = (team: number | null | undefined) => `Team ${team === 1 ? 'B' : 'A'}`;
 
 /** The end of a round, and of the match: who scored, how, and what comes next. */
-export function Summary({ room, progress, busy, act, onLeave, onReview }: {
+export function Summary({ room, progress, friends, busy, act, onFriend, onLeave, onReview }: {
   room: Room;
   progress: MatchProgress | null;
+  friends: Friends | null;
   busy: boolean;
   act: Act;
+  onFriend: FriendAction;
   onLeave: () => void;
   onReview: (tricks: Trick[]) => void;
 }) {
@@ -47,6 +50,7 @@ export function Summary({ room, progress, busy, act, onLeave, onReview }: {
     <Standings room={room} />
     {matchOver && progress && <Rewards progress={progress} />}
     {matchOver && room.matchReport && <Report report={room.matchReport} me={room.myPlayerId} />}
+    {matchOver && <AddTablemates people={room.players} myId={room.myPlayerId} friends={friends} busy={busy} act={onFriend} />}
     {matchOver
       ? <AfterMatch room={room} busy={busy} act={act} onLeave={onLeave} />
       : <NextRound room={room} busy={busy} act={act} />}
@@ -136,7 +140,7 @@ function AfterMatch({ room, busy, act, onLeave }: { room: Room; busy: boolean; a
       {voted ? 'Waiting for the others…' : 'Play again'}
     </button>}
     {rematch && rematch.needed.length > 1 && <p className="auto-note">{rematch.votes.length} of {rematch.needed.length} want a rematch</p>}
-    <button className={rematch ? 'secondary' : 'primary'} onClick={onLeave}>Back to lobby</button>
+    <button className={rematch ? 'secondary' : 'primary'} onClick={onLeave}>{room.tournament ? 'Back to the tournament' : 'Back to lobby'}</button>
   </div>;
 }
 

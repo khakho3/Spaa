@@ -34,14 +34,18 @@ This document defines the proposed verification scenarios for rules, multiplayer
 | GT-024 | Do nothing at a private table | The cut, the reassembly, the turn, and the next deal each happen at their limit. |
 | GT-025 | Let an AI seat win a round | Any person at the table can deal the next round. |
 | GT-026 | Finish a match | Every signed-in player's record gains the right XP, exactly once. |
+| GT-027 | Start a tournament with an odd number of players | It is refused until everyone has a partner. |
+| GT-028 | Play a tournament with three teams | One team rests, the losers are out, and one pair wins the final. |
+| GT-029 | Leave or drop out during a tournament | The AI plays on, and the player can return with the code. |
+| GT-030 | Ask someone to be friends | They become friends only after accepting. A declined request does not come back. |
 
 ## 2.1 Automated tests
 
 | Part | Command | Covers |
 |---|---|---|
-| Backend | `npm test` in `backend` | Rules, AI levels, rooms, sign-in checks, player records, and whole matches over real sockets with shortened pauses |
-| iPhone web client | `npm test` in `ios_web` | How a table is described to the player, particles, and the shuffle |
-| Android app | `flutter test` in `android_app` | The same, plus the AI levels, the offline game, the leave dialog, and the suit signs |
+| Backend | `npm test` in `backend` | Rules, AI levels, rooms, sign-in checks, player records, tournaments, friends, and whole matches over real sockets with shortened pauses |
+| iPhone web client | `npm test` in `ios_web` | How a table and a tournament are described to the player, particles, and the shuffle |
+| Android app | `flutter test` in `android_app` | The same, plus the AI levels, the offline game, the leave dialog, the suit signs, and the tournament and friends screens |
 
 The web tests need Node.js 22.18 or newer, which runs TypeScript directly. After changing the shuffle, run `UPDATE_SHUFFLE=1 npm test` in `ios_web`, then copy the change to `android_app/lib/effects/shuffle_motion.dart` until its test passes too.
 

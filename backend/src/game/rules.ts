@@ -959,8 +959,9 @@ export function roomView(room: Room, playerId: string): RoomView {
     actionEndsAt: room.actionEndsAt,
     matchNumber: room.matchNumber,
     matchReport: room.matchReport,
-    rematch: room.phase === 'MATCH_OVER'
+    rematch: room.phase === 'MATCH_OVER' && room.tournament === null
       ? { votes: room.rematchVotes, needed: rematchVoters(room) }
       : null,
+    tournament: room.tournament,
   };
 }

@@ -34,6 +34,12 @@ backend/
       timing.ts          every pause and time limit
     rooms/
       room_store.ts      who sits where, and what each player may do
+    tournaments/
+      tournament_store.ts  teams, the draw, rounds, and results
+    friends/
+      friend_store.ts    friend codes, requests, and friends lists
+    storage/
+      json_file.ts       saves a store to a file
     stats/
       progression.ts     XP, ranks, and achievements
       stats_store.ts     player records and the leaderboard
@@ -69,9 +75,16 @@ Email confirmation links return to Android through `com.ghanaian.spa.app://login
 | `rematch` | Client to server | Ask for another match at the same table. |
 | `get_profile` | Client to server | Return the player's own record, rank, and achievements. |
 | `get_leaderboard` | Client to server | Return the players with the most XP, this week or overall. |
+| `preview_tournament` | Client to server | Look up a tournament by its code without joining. |
+| `create_tournament`, `join_tournament`, `leave_tournament` | Client to server | Host, enter or return to, and leave a tournament. When the host leaves before the start, it closes. |
+| `choose_tournament_partner`, `start_tournament` | Client to server | Pair up in the lobby; let the host start. |
+| `get_friends`, `send_friend_request`, `answer_friend_request`, `remove_friend` | Client to server | Read and change the player's own friends list. |
 | `room_state` | Server to client | Deliver updated player-specific state, including public scores and trick history. |
 | `room_closed` | Server to client | Tell everybody at a table that it is gone. |
 | `match_progress` | Server to client | Tell a player what a finished match added to their record. |
+| `tournament_state` | Server to client | Teams, rounds, and scores, and the table this player should sit at now. |
+| `tournament_closed` | Server to client | Tell everybody that the host closed the tournament. |
+| `friends_changed` | Server to client | Send a player their new friends list. |
 | `disconnect` | Connection lifecycle | Mark a player connection as disconnected and start recovery handling. |
 
 Client actions use Socket.IO acknowledgements and accepted changes emit `room_state`. The Android client implementation is in `../android_app/lib/services/game_server_service.dart`. Room state is personalized before sending: only a player's own hand includes card identities. Played cards, scoring mode, scores, seats, board turns, and completed trick history are public. Four-player rooms can use individual scores or opposite-seat partner teams. Team 2v2 creates two simultaneous 1v1 boards (seats 0 vs 1 and seats 2 vs 3) dealt from the same shuffled deck. Each board has independent turn and trick-resolution timers; a board that finishes early waits while its players can spectate the other board. Team points are committed only after both boards finish. A player's hand is never included in another player's room view. Every completed trick enters a board-local `TRICK_RESOLVING` state for 2.25 seconds before that board advances.
@@ -197,6 +210,16 @@ The server saves one record per signed-in player when a match ends, in `players.
 - The leaderboard shows the name a player chose, never an email address or a player ID. Every signed-in player can see it.
 
 One file suits one server process. Move the records to Supabase Postgres before running more than one.
+
+## 8.3 Tournaments
+
+A tournament match is an ordinary Team 2v2 room, so it has the same rules, timers, and reconnection. The tournament creates the rooms, and learns the result when a match ends. When `tournament_state` names a table in `myRoomCode`, the client joins it. Tournament codes and table codes never collide, so one box accepts both.
+
+Tournaments live in memory, like rooms, and are lost when the server restarts.
+
+## 8.4 Friends
+
+Friends lists are saved in `friends.json`, next to `players.json`. Each player gets a six-character friend code. A request can be sent with that code, or by player ID to somebody at the same table or in the same tournament; any other ID is refused, so IDs cannot be used to find people.
 
 ## 9. Persistence and idempotency
 

@@ -13,11 +13,13 @@ import '../theme/spa_theme.dart';
 import '../widgets/progress_pieces.dart';
 import 'create_room_screen.dart';
 import 'entry_flow_screen.dart';
+import 'friends_screen.dart';
 import 'join_room_screen.dart';
 import 'leaderboard_tab.dart';
 import 'match_room_screen.dart';
 import 'profile_screen.dart';
 import 'quick_match_screen.dart';
+import 'tournament_screen.dart';
 
 /// The home screen holds the player's one connection to the game server, and opens
 /// the table whenever they have a seat at one.
@@ -36,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<String>? _closures;
   int _selectedIndex = 0;
   bool _isTableOpen = false;
+  bool _isTournamentOpen = false;
 
   @override
   void initState() {
@@ -43,9 +46,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final server = _server;
     if (server == null) return;
     server.room.addListener(_openTable);
+    server.tournament.addListener(_openTournament);
     // The table screen says so itself while it is open.
     _closures = server.closures.listen((reason) {
-      if (!_isTableOpen) _say(reason);
+      if (!_isTableOpen && !_isTournamentOpen) _say(reason);
     });
     unawaited(server.resume());
   }
@@ -63,6 +67,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _isTableOpen = true;
     await _open(MatchRoomScreen(session: server));
     _isTableOpen = false;
+    if (mounted) unawaited(_openTournament());
+  }
+
+  /// A tournament's matches open on top of it, so it never opens over a table.
+  Future<void> _openTournament() async {
+    final server = _server!;
+    if (_isTournamentOpen || _isTableOpen || server.tournament.value == null) {
+      return;
+    }
+    _isTournamentOpen = true;
+    await _open(TournamentScreen(server: server));
+    _isTournamentOpen = false;
   }
 
   Future<void> _open(Widget screen) => Navigator.of(
@@ -112,6 +128,8 @@ class _HomeScreenState extends State<HomeScreen> {
           server: _server,
           onOpenProfile: () => _open(ProfileScreen(server: _server)),
           onOpenHowToPlay: () => setState(() => _selectedIndex = 2),
+          onOpenFriends: () =>
+              _openOnline((server) => FriendsScreen(server: server)),
           onQuickMatch: () => _open(QuickMatchScreen(server: _server)),
           onCreate: () =>
               _openOnline((server) => CreateRoomScreen(server: server)),
@@ -134,6 +152,7 @@ class _HomeTab extends StatelessWidget {
     required this.server,
     required this.onOpenProfile,
     required this.onOpenHowToPlay,
+    required this.onOpenFriends,
     required this.onQuickMatch,
     required this.onCreate,
     required this.onJoin,
@@ -143,6 +162,7 @@ class _HomeTab extends StatelessWidget {
   final GameServerService? server;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenHowToPlay;
+  final VoidCallback onOpenFriends;
   final VoidCallback onQuickMatch;
   final VoidCallback onCreate;
   final VoidCallback onJoin;
@@ -153,6 +173,7 @@ class _HomeTab extends StatelessWidget {
     listenable: Listenable.merge([
       server?.profile,
       server?.isConnected,
+      server?.friends,
       SpaFeedback.isOn,
     ]),
     builder: (context, _) => SafeArea(
@@ -176,6 +197,8 @@ class _HomeTab extends StatelessWidget {
                   isConnected: server?.isConnected.value ?? false,
                   onOpenProfile: onOpenProfile,
                   onOpenHowToPlay: onOpenHowToPlay,
+                  onOpenFriends: onOpenFriends,
+                  requests: server?.friends.value?.incoming.length ?? 0,
                 ),
                 Expanded(
                   child: Center(
@@ -418,6 +441,8 @@ class _PlayerHeader extends StatelessWidget {
     required this.isConnected,
     required this.onOpenProfile,
     required this.onOpenHowToPlay,
+    required this.onOpenFriends,
+    required this.requests,
   });
 
   final PlayerProfile? profile;
@@ -425,6 +450,10 @@ class _PlayerHeader extends StatelessWidget {
   final bool isConnected;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenHowToPlay;
+  final VoidCallback onOpenFriends;
+
+  /// Friend requests waiting for an answer.
+  final int requests;
 
   @override
   Widget build(BuildContext context) {
@@ -449,17 +478,32 @@ class _PlayerHeader extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.spa.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
                         Row(
                           children: [
                             Flexible(
                               child: Text(
-                                name,
+                                isGuest
+                                    ? 'Playing on this phone'
+                                    : isConnected
+                                    ? 'Online'
+                                    : 'Connecting…',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: context.spa.text,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
+                                  color: context.spa.muted,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -469,19 +513,6 @@ class _PlayerHeader extends StatelessWidget {
                             ],
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isGuest
-                              ? 'Playing on this phone'
-                              : isConnected
-                              ? 'Online'
-                              : 'Connecting…',
-                          style: TextStyle(
-                            color: context.spa.muted,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -490,6 +521,18 @@ class _PlayerHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
+          Badge(
+            isLabelVisible: requests > 0,
+            label: Text('$requests'),
+            backgroundColor: TableColors.danger,
+            textColor: Colors.white,
+            child: _HeaderButton(
+              icon: Icons.group_rounded,
+              label: requests > 0 ? 'Friends, $requests new' : 'Friends',
+              onTap: onOpenFriends,
+            ),
+          ),
+          const SizedBox(width: 5),
           _HeaderButton(
             icon: isSoundOn
                 ? Icons.volume_up_rounded

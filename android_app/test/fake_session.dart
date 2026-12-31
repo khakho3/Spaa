@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:ghanaian_spa/game/progress.dart';
 import 'package:ghanaian_spa/game/room.dart';
+import 'package:ghanaian_spa/game/social.dart';
 import 'package:ghanaian_spa/services/game_session.dart';
 
 /// A table that stands still and writes down what it was asked to do.
@@ -19,6 +20,8 @@ class FakeSession implements GameSession {
   final ValueNotifier<MatchProgress?> progress;
   @override
   final ValueListenable<bool> isConnected = ValueNotifier(true);
+  @override
+  final ValueNotifier<Friends?> friends = ValueNotifier(null);
   @override
   Stream<String> get closures => const Stream.empty();
 
@@ -47,6 +50,9 @@ class FakeSession implements GameSession {
   Future<void> startNextRound() async => moves.add('next round');
   @override
   Future<void> rematch() async => moves.add('rematch');
+  @override
+  Future<void> addFriend(String playerId) async =>
+      moves.add('friend $playerId');
 }
 
 /// A 2v2 table that is waiting to start. The names sit in seat order.

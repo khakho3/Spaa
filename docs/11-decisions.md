@@ -39,6 +39,8 @@ The project owner has not confirmed these yet. They are built and tested, and ea
 | P-009 | Guests | On Android, guests can play the AI without an account or a connection, and without XP. | `android_app/lib/services/local_ai_game_service.dart` |
 | P-010 | Shuffle | Ten seconds of riffle, overhand, table wash, ribbon, and square up, the same on every phone. | `shuffle_motion` in both clients |
 | P-011 | Choosing a partner | In a Team 2v2 lobby, any player can pick any other as their partner, without being asked to confirm. The latest choice counts until the host starts. | `choosePartner` in `backend/src/rooms/room_store.ts` |
+| P-012 | Tournaments | A 2v2 knockout for 4 to 16 players in pairs, joined with one code. The first round is drawn at random. With an odd number of teams, one team rests a round. Matches use the host's settings and count for XP like any other. There are 12 seconds between rounds. | `backend/src/tournaments/tournament_store.ts`; the break is in `backend/src/game/timing.ts` |
+| P-013 | Friends | A player asks with a friend code, or by tapping someone they are playing with, and the other person has to accept. Friends see each other's name and whether they are online. A declined request is not announced and cannot be sent again. At most 200 friends. | `backend/src/friends/friend_store.ts` |
 
 ## Remaining technical work
 

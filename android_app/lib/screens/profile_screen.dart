@@ -18,6 +18,7 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _signOut(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     server?.forgetTable();
+    server?.forgetTournament();
     try {
       await SpaAuthService.instance.signOut();
     } on SpaAuthException catch (error) {

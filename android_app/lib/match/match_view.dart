@@ -135,7 +135,7 @@ class _MatchBar extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            '${room.isLocal ? 'OFFLINE' : 'ROOM ${room.roomCode}'}'
+            '${room.isLocal ? 'OFFLINE' : room.tournament?.roundName.toUpperCase() ?? 'ROOM ${room.roomCode}'}'
             ' · FIRST TO ${room.targetScore}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

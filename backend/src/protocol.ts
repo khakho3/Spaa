@@ -8,6 +8,8 @@ import type {
   ScoringMode,
   TurnTimerSeconds,
 } from './game/types.js';
+import type { FriendsView } from './friends/friend_store.js';
+import type { TournamentPreview, TournamentView } from './tournaments/tournament_store.js';
 import type { MatchProgress, PlayerProfile } from './stats/progression.js';
 import type { LeaderboardScope, LeaderboardView } from './stats/stats_store.js';
 
@@ -57,6 +59,24 @@ export interface ClientToServerEvents {
   start_next_round: Action<{ roomCode: string }>;
   rematch: Action<{ roomCode: string }>;
   get_profile: Action<Record<string, never>, { profile: PlayerProfile }>;
+  preview_tournament: Action<{ code: string }, { tournament: TournamentPreview }>;
+  create_tournament: Action<{
+    targetScore: number;
+    includeAceOfSpades?: boolean;
+    includeAces?: boolean;
+    turnTimerSeconds?: TurnTimerSeconds;
+  }, { tournament: TournamentView }>;
+  /** Also brings a player back after a lost connection. */
+  join_tournament: Action<{ code: string }, { tournament: TournamentView }>;
+  choose_tournament_partner: Action<{ code: string; partnerId: string }, { tournament: TournamentView }>;
+  start_tournament: Action<{ code: string }, { tournament: TournamentView }>;
+  leave_tournament: Action<{ code: string }>;
+  get_friends: Action<Record<string, never>, { friends: FriendsView }>;
+  /** By friend code, or by id for someone at the same table or in the same tournament. */
+  send_friend_request: Action<{ code?: string; playerId?: string }, { friends: FriendsView }>;
+  answer_friend_request: Action<{ playerId: string; accept: boolean }, { friends: FriendsView }>;
+  /** Ends a friendship, or takes back a request. */
+  remove_friend: Action<{ playerId: string }, { friends: FriendsView }>;
   get_leaderboard: Action<{ scope?: LeaderboardScope }, { leaderboard: LeaderboardView }>;
 }
 
@@ -64,6 +84,9 @@ export interface ServerToClientEvents {
   room_state: (state: RoomView) => void;
   room_closed: (payload: { roomCode: string }) => void;
   match_progress: (progress: MatchProgress) => void;
+  tournament_state: (tournament: TournamentView) => void;
+  tournament_closed: (payload: { code: string }) => void;
+  friends_changed: (friends: FriendsView) => void;
 }
 
 export interface SocketData {

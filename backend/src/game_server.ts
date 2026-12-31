@@ -25,12 +25,21 @@ import type {
   SocketData,
 } from './protocol.js';
 import { RoomStore, type DepartedTable } from './rooms/room_store.js';
+import type { FriendStore } from './friends/friend_store.js';
+import {
+  TournamentStore,
+  tournamentView,
+  type Tournament,
+  type TournamentView,
+} from './tournaments/tournament_store.js';
 import type { MatchProgress, MatchResult } from './stats/progression.js';
 import type { StatsStore } from './stats/stats_store.js';
 
 const SWEEP_INTERVAL_MS = 60_000;
 /** Long enough to survive a locked phone or a shared code that nobody has used yet. */
 const ABANDONED_AFTER_MS = 30 * 60_000;
+/** The other teams wait for this one, so it ends sooner. */
+const ABANDONED_TOURNAMENT_TABLE_MS = 3 * 60_000;
 const BOARD_IDS = ['BOARD_1', 'BOARD_2'] as const satisfies readonly BoardId[];
 const TIMER_SLOTS = ['TABLE', ...BOARD_IDS] as const;
 
@@ -48,6 +57,7 @@ interface TableStep {
 export interface GameServerOptions {
   authenticate: Authenticate;
   stats: StatsStore;
+  friends: FriendStore;
   /** Browser origins that may connect. An empty list allows any, for local development. */
   allowedOrigins?: string[];
 }
@@ -61,9 +71,12 @@ export interface GameServer {
 export function createGameServer({
   authenticate,
   stats,
+  friends,
   allowedOrigins = [],
 }: GameServerOptions): GameServer {
-  const rooms = new RoomStore();
+  // Players type table and tournament codes in the same place, so no two may be alike.
+  const rooms: RoomStore = new RoomStore((code) => tournaments.has(code));
+  const tournaments = new TournamentStore((code) => rooms.has(code));
   const scheduled = new Map<string, { key: string; handle: NodeJS.Timeout }>();
   const app = express();
   const httpServer = createServer(app);
@@ -124,6 +137,8 @@ export function createGameServer({
 
   io.on('connection', (socket) => {
     const { player } = socket.data;
+    friends.remember(player.id, player.publicName);
+    void socket.join(personal(player.id));
 
     socket.on('preview_room', (payload, acknowledge) => {
       void respond(acknowledge, async () => ({ preview: rooms.previewRoom(payload.roomCode) }));
@@ -223,6 +238,73 @@ export function createGameServer({
       }));
     });
 
+    socket.on('preview_tournament', (payload, acknowledge) => {
+      void respond(acknowledge, async () => ({
+        tournament: tournaments.preview(payload.code, player.id),
+      }));
+    });
+
+    socket.on('create_tournament', (payload, acknowledge) => {
+      void respond(acknowledge, () => enterTournament(socket, tournaments.create({
+        ...seatRequest(socket),
+        targetScore: payload.targetScore,
+        includeAces: payload.includeAces,
+        includeAceOfSpades: payload.includeAceOfSpades,
+        turnTimerSeconds: payload.turnTimerSeconds,
+      })));
+    });
+
+    socket.on('join_tournament', (payload, acknowledge) => {
+      void respond(acknowledge, () => enterTournament(socket, tournaments.join({
+        ...seatRequest(socket),
+        code: payload.code,
+      })));
+    });
+
+    socket.on('choose_tournament_partner', (payload, acknowledge) => {
+      void respond(acknowledge, () =>
+        inTournament(socket, tournaments.choosePartner(payload.code, player.id, payload.partnerId)));
+    });
+
+    socket.on('start_tournament', (payload, acknowledge) => {
+      void respond(acknowledge, () =>
+        inTournament(socket, tournaments.start(payload.code, player.id)));
+    });
+
+    socket.on('leave_tournament', (payload, acknowledge) => {
+      void respond(acknowledge, () => leaveTournament(payload.code, player.id));
+    });
+
+    socket.on('get_friends', (_payload, acknowledge) => {
+      void respond(acknowledge, async () => ({ friends: friendsOf(player.id) }));
+    });
+
+    socket.on('send_friend_request', (payload, acknowledge) => {
+      void respond(acknowledge, async () => {
+        const { playerId } = payload;
+        // An id is only good for someone this player can see now.
+        const known = typeof playerId === 'string' &&
+          (rooms.sharedBy(player.id, playerId) || tournaments.sharedBy(player.id, playerId));
+        const other = known ? playerId : friends.findByCode(payload.code);
+        friends.sendRequest(player.id, other);
+        return friendsChanged(player.id, other);
+      });
+    });
+
+    socket.on('answer_friend_request', (payload, acknowledge) => {
+      void respond(acknowledge, async () => {
+        friends.answerRequest(player.id, payload.playerId, payload.accept === true);
+        return friendsChanged(player.id, payload.playerId);
+      });
+    });
+
+    socket.on('remove_friend', (payload, acknowledge) => {
+      void respond(acknowledge, async () => {
+        friends.remove(player.id, payload.playerId);
+        return friendsChanged(player.id, payload.playerId);
+      });
+    });
+
     socket.on('get_leaderboard', (payload, acknowledge) => {
       void respond(acknowledge, async () => ({
         leaderboard: stats.leaderboard(payload?.scope === 'WEEK' ? 'WEEK' : 'ALL_TIME', player.id),
@@ -232,6 +314,9 @@ export function createGameServer({
     socket.on('disconnect', async () => {
       try {
         for (const room of rooms.disconnectPlayer(player.id, socket.id)) await publishRoom(room);
+        for (const tournament of tournaments.disconnect(player.id, socket.id)) {
+          await publishTournament(tournament);
+        }
       } catch (error) {
         logFailure('Could not update a table after a disconnect.', error);
       }
@@ -245,11 +330,112 @@ export function createGameServer({
 
   /** Sits a player at a table, first giving up any other table they were still holding. */
   async function takeSeat(socket: SpaSocket, room: Room): Promise<SeatedResult> {
-    for (const departed of rooms.releaseOtherTables(socket.data.player.id, room.code)) {
-      await depart(socket, departed);
+    await leaveOthers(socket, room.code, room.tournament?.code ?? null);
+    if (room.tournament && tournaments.has(room.tournament.code)) {
+      // Taking the seat also brings back someone who had walked out of the tournament.
+      await enterTournament(socket, tournaments.join({ ...seatRequest(socket), code: room.tournament.code }), room.code);
     }
     await socket.join(room.code);
     return seated(socket, room);
+  }
+
+  /** One person, one table: gives up whatever this player was still part of. */
+  async function leaveOthers(socket: SpaSocket, roomCode: string | null, tournamentCode: string | null): Promise<void> {
+    const { id } = socket.data.player;
+    for (const { code } of tournaments.othersWith(id, tournamentCode)) await leaveTournament(code, id);
+    for (const departed of rooms.releaseOtherTables(id, roomCode)) await depart(socket, departed);
+  }
+
+  async function enterTournament(
+    socket: SpaSocket,
+    tournament: Tournament,
+    roomCode: string | null = null,
+  ): Promise<{ tournament: TournamentView }> {
+    const { id } = socket.data.player;
+    const current = tournamentView(tournament, id).myRoomCode;
+    await leaveOthers(socket, roomCode ?? current, tournament.code);
+    await socket.join(tournamentChannel(tournament.code));
+    return inTournament(socket, tournament);
+  }
+
+  async function inTournament(socket: SpaSocket, tournament: Tournament): Promise<{ tournament: TournamentView }> {
+    await publishTournament(tournament);
+    return { tournament: tournamentView(tournament, socket.data.player.id) };
+  }
+
+  async function leaveTournament(code: string, playerId: string): Promise<void> {
+    const { tournament, closed } = tournaments.leave(code, playerId);
+    const channel = tournamentChannel(tournament.code);
+    io.in(personal(playerId)).socketsLeave(channel);
+    if (closed) {
+      io.to(channel).emit('tournament_closed', { code: tournament.code });
+      io.in(channel).socketsLeave(channel);
+      return;
+    }
+    await publishTournament(tournament);
+  }
+
+  /** Opens the tables a tournament is waiting for, then shows everyone where it stands. */
+  async function publishTournament(tournament: Tournament): Promise<void> {
+    if (!tournaments.isOpen(tournament)) return;
+    const opened: Room[] = [];
+    for (const match of tournaments.matchesToSeat(tournament)) {
+      const room = rooms.createTournamentTable({
+        tournament: { code: tournament.code, roundName: tournament.rounds.at(-1)!.name },
+        targetScore: tournament.targetScore,
+        includeAces: tournament.includeAces,
+        includeAceOfSpades: tournament.includeAceOfSpades,
+        turnTimerSeconds: tournament.turnTimerSeconds,
+        seats: tournaments.seatsFor(tournament, match)
+          .map(({ id, name, publicName, left }) => ({ id, name, publicName, left })),
+      });
+      match.roomCode = room.code;
+      opened.push(room);
+    }
+    syncTournamentTimer(tournament);
+    for (const socket of await io.in(tournamentChannel(tournament.code)).fetchSockets()) {
+      socket.emit('tournament_state', tournamentView(tournament, socket.data.player.id));
+    }
+    for (const room of opened) await moveOn(room);
+  }
+
+  function syncTournamentTimer(tournament: Tournament): void {
+    const id = tournamentChannel(tournament.code);
+    const { nextRoundAt } = tournament;
+    if (nextRoundAt === null || scheduled.has(id)) return;
+    const handle = setTimeout(async () => {
+      scheduled.delete(id);
+      if (!tournaments.isOpen(tournament)) return;
+      try {
+        tournaments.startNextRound(tournament);
+        await publishTournament(tournament);
+      } catch (error) {
+        logFailure('Could not start the next round of a tournament.', error);
+      }
+    }, Math.max(0, nextRoundAt - Date.now()));
+    scheduled.set(id, { key: id, handle });
+  }
+
+  /** Passes a tournament table's score on to its tournament. `closed` tables end as they stand. */
+  async function reportToTournament(room: Room, closed: boolean): Promise<void> {
+    const tournament = room.tournament && tournaments.find(room.tournament.code);
+    if (!tournament) return;
+    const [a, b] = room.teamScores;
+    const over = room.phase === 'MATCH_OVER' || closed;
+    const winner = !over ? null : room.matchWinnerTeam === 1 || (room.matchWinnerTeam === null && b > a) ? 1 : 0;
+    if (tournaments.updateScore(tournament, room.code, [a, b], winner)) await publishTournament(tournament);
+  }
+
+  function friendsOf(playerId: string) {
+    return friends.view(playerId, (id) => (io.sockets.adapter.rooms.get(personal(id))?.size ?? 0) > 0);
+  }
+
+  /** Tells both people, and answers the one who acted. */
+  function friendsChanged(playerId: string, otherId: string) {
+    io.to(personal(otherId)).emit('friends_changed', friendsOf(otherId));
+    const mine = friendsOf(playerId);
+    io.to(personal(playerId)).emit('friends_changed', mine);
+    return { friends: mine };
   }
 
   async function seated(socket: SpaSocket, room: Room): Promise<SeatedResult> {
@@ -259,6 +445,11 @@ export function createGameServer({
 
   async function depart(socket: SpaSocket, { room, closed }: DepartedTable): Promise<void> {
     await socket.leave(room.code);
+    const { id } = socket.data.player;
+    const unfinished = room.tournament !== null && room.phase !== 'MATCH_OVER' &&
+      tournaments.find(room.tournament.code)?.players.some((entry) => entry.id === id && !entry.left);
+    // Walking out of a tournament match is walking out of the tournament.
+    if (unfinished) await leaveTournament(room.tournament!.code, id);
     if (closed) await dismissTable(room);
     else await moveOn(room);
   }
@@ -275,6 +466,7 @@ export function createGameServer({
     recordForfeits(room);
     io.to(room.code).emit('room_closed', { roomCode: room.code });
     io.in(room.code).socketsLeave(room.code);
+    await reportToTournament(room, true);
   }
 
   async function publishRoom(room: Room): Promise<void> {
@@ -290,6 +482,7 @@ export function createGameServer({
       const earned = progress.get(seat.id);
       if (earned) socket.emit('match_progress', earned);
     }
+    await reportToTournament(room, false);
   }
 
   function recordFinishedMatch(room: Room): Map<string, MatchProgress> {
@@ -459,7 +652,10 @@ export function createGameServer({
   }
 
   const sweeper = setInterval(() => {
-    for (const room of rooms.sweepAbandoned(ABANDONED_AFTER_MS)) void dismissTable(room);
+    for (const room of rooms.sweepAbandoned(ABANDONED_AFTER_MS, ABANDONED_TOURNAMENT_TABLE_MS)) {
+      void dismissTable(room);
+    }
+    tournaments.sweepAbandoned(ABANDONED_AFTER_MS);
   }, SWEEP_INTERVAL_MS);
   sweeper.unref();
 
@@ -474,6 +670,10 @@ export function createGameServer({
     },
   };
 }
+
+/** Every device one player has open. */
+const personal = (playerId: string) => `player:${playerId}`;
+const tournamentChannel = (code: string) => `tournament:${code}`;
 
 function matchResultFor(room: Room, player: Player): MatchResult {
   const teamGame = room.scoringMode === 'TEAM_2V2';

@@ -315,6 +315,18 @@ class Rematch {
   final List<String> needed;
 }
 
+/// The tournament a match belongs to.
+class TournamentTable {
+  TournamentTable.fromJson(Json json)
+    : code = _text(json['code']),
+      roundName = _text(json['roundName']);
+
+  final String code;
+
+  /// For example "Semi-finals".
+  final String roundName;
+}
+
 class Room {
   Room.fromJson(Json json)
     : roomCode = _text(json['roomCode']),
@@ -362,6 +374,7 @@ class Room {
       actionEndsAt = _maybeInt(json['actionEndsAt']),
       matchReport = _maybe(json['matchReport'], MatchReport.fromJson),
       rematch = _maybe(json['rematch'], Rematch.fromJson),
+      tournament = _maybe(json['tournament'], TournamentTable.fromJson),
       serverTime = _maybeInt(json['serverTime']);
 
   final String roomCode;
@@ -415,8 +428,9 @@ class Room {
   final int? actionEndsAt;
   final MatchReport? matchReport;
 
-  /// Null on servers that cannot start a rematch.
+  /// Null when this table cannot start a rematch.
   final Rematch? rematch;
+  final TournamentTable? tournament;
 
   /// The server's clock when it sent this, for phones whose own clock is wrong.
   final int? serverTime;

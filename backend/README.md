@@ -35,9 +35,20 @@ The client connects with `{ auth: { accessToken } }`. Each state-changing reques
 | `rematch` | `{ roomCode }` | Starts another match once everyone connected has asked |
 | `get_profile` | `{}` | `{ profile }` with the player's own record, rank, and achievements |
 | `get_leaderboard` | `{ scope: 'WEEK' \| 'ALL_TIME' }` | `{ leaderboard }` |
+| `preview_tournament` | `{ code }` | `{ tournament }` with its settings and number of players, without joining |
+| `create_tournament` | `{ targetScore, includeAces, includeAceOfSpades, turnTimerSeconds }` | `{ tournament }` |
+| `join_tournament`, `start_tournament` | `{ code }` | `{ tournament }` |
+| `choose_tournament_partner` | `{ code, partnerId }` | `{ tournament }` |
+| `leave_tournament` | `{ code }` | Gives up the place; before the start, the host closes it for everyone |
+| `get_friends` | `{}` | `{ friends }` with the player's code, friends, and requests |
+| `send_friend_request` | `{ code }`, or `{ playerId }` for somebody at the same table or in the same tournament | `{ friends }` |
+| `answer_friend_request` | `{ playerId, accept }` | `{ friends }` |
+| `remove_friend` | `{ playerId }` | `{ friends }`; also takes back a request |
 | `room_state` | Server push | The requesting player's view; opponents' card faces are omitted |
 | `room_closed` | Server push | The table is gone |
 | `match_progress` | Server push | What a finished match added to the player's record |
+| `tournament_state`, `tournament_closed` | Server push | A tournament changed, or its host closed it |
+| `friends_changed` | Server push | The player's friends list changed |
 
 [`src/protocol.ts`](src/protocol.ts) lists every event with its types.
 
@@ -45,11 +56,11 @@ There are three AI levels. Casual plays any legal card. Street Pro wins as cheap
 
 ## Player records
 
-Wins, XP, ranks, and achievements are saved in `players.json`. The folder is `STATS_DIR` when that variable is set, otherwise the one systemd provides, otherwise `data/` in this directory. The first log lines say which folder is in use, or that it cannot be written to. Names on the leaderboard are visible to every signed-in player. [05 Backend Design](../docs/05-backend-design.md) explains how XP is worked out.
+Wins, XP, ranks, and achievements are saved in `players.json`, and friends lists in `friends.json`. The folder is `STATS_DIR` when that variable is set, otherwise the one systemd provides, otherwise `data/` in this directory. The first log lines say which folder is in use, or that it cannot be written to. Names on the leaderboard are visible to every signed-in player. [05 Backend Design](../docs/05-backend-design.md) explains how XP is worked out.
 
 ## Scope and production note
 
-Room state currently lives in process memory. Rooms disappear when this server restarts; player records do not. Before a production launch, add durable match persistence/recovery, rate limits, reconnect/session expiry policy, monitoring, and a production host with WebSocket support. Never place a Supabase secret or service-role key in the mobile app.
+Room state currently lives in process memory. Rooms and tournaments disappear when this server restarts; player records and friends lists do not. Before a production launch, add durable match persistence/recovery, rate limits, reconnect/session expiry policy, monitoring, and a production host with WebSocket support. Never place a Supabase secret or service-role key in the mobile app.
 
 ## AWS EC2 deployment
 

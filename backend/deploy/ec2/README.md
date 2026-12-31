@@ -161,7 +161,7 @@ sudo systemctl restart ghanaian-spa
 ## Operations and limitations
 
 - Room state is kept in process memory. A server restart ends active rooms; persistent match recovery is not implemented.
-- Player records are kept in `/var/lib/ghanaian-spa/players.json` and survive restarts and updates, but not the loss of the instance. Copy the file somewhere else now and then.
+- Player records and friends lists are kept in `players.json` and `friends.json` in `/var/lib/ghanaian-spa`. They survive restarts and updates, but not the loss of the instance. Copy both files somewhere else now and then.
 - Keep SSH restricted to **My IP**, and only expose ports 80 and 443 publicly. Never expose port 3000.
 - A stopped instance may receive a new public IPv4 address; refresh the DuckDNS record before restarting the game.
 - This is a small free-plan prototype. Free-plan credits and duration are limited, the instance has limited memory/CPU, and AWS suspends Free plan accounts when their Free plan ends. Monitor the AWS Free Tier and Cost and Usage pages.

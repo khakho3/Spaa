@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../game/room.dart' show AceRule;
+import '../game/social.dart';
 import '../services/game_server_service.dart';
 import '../services/spa_auth_service.dart';
 import '../widgets/room_preview_card.dart';
@@ -30,6 +32,9 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   bool _tableNotFound = false;
   Map<String, dynamic>? _roomPreview;
 
+  /// Set instead when the code belongs to a tournament.
+  TournamentPreview? _tournament;
+
   @override
   void dispose() {
     _codeController.dispose();
@@ -44,16 +49,24 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
   );
   List<dynamic> get _previewPlayers =>
       _roomPreview?['players'] as List? ?? const [];
+  bool get _hasFound => _roomPreview != null || _tournament != null;
   bool get _canJoin =>
+      (_tournament?.canJoin ?? false) ||
       _hasSeat ||
       (_roomPreview?['phase'] == 'WAITING_FOR_PLAYERS' &&
           _previewPlayers.length < (_roomPreview?['maxPlayers'] as num? ?? 0));
 
   String get _buttonLabel {
-    if (_roomPreview == null) {
+    if (!_hasFound) {
       return _isJoining ? 'Searching...' : 'Search for Table';
     }
     if (_isJoining) return 'Connecting...';
+    if (_tournament case final tournament?) {
+      if (tournament.canJoin) return 'Join Tournament';
+      return tournament.isOpen
+          ? 'This Tournament Is Full'
+          : 'This Tournament Has Started';
+    }
     if (_hasSeat) return 'Take Your Seat Back';
     if (_canJoin) return 'Connect to Table';
     return _roomPreview?['phase'] == 'WAITING_FOR_PLAYERS'
@@ -91,6 +104,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       selection: TextSelection.collapsed(offset: code.length),
     );
     _roomPreview = null;
+    _tournament = null;
     _tableNotFound = false;
     if (code.length == 5) await _dismissCodeKeyboard();
     setState(() {});
@@ -114,13 +128,33 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     }
 
     await _ask(() async {
-      final preview = await widget.server.previewRoom(code);
-      if (mounted) setState(() => _roomPreview = preview);
+      try {
+        final preview = await widget.server.previewRoom(code);
+        if (mounted) setState(() => _roomPreview = preview);
+      } on GameServerException catch (error) {
+        if (error.code != 'ROOM_NOT_FOUND') rethrow;
+        final tournament = await _findTournament(code);
+        if (tournament == null) rethrow;
+        if (mounted) setState(() => _tournament = tournament);
+      }
     });
   }
 
+  Future<TournamentPreview?> _findTournament(String code) async {
+    try {
+      return await widget.server.previewTournament(code);
+    } on GameServerException {
+      return null;
+    }
+  }
+
   Future<void> _connectToTable() => _ask(() async {
-    // The home screen opens the table once this player has a seat.
+    // The home screen opens the tournament, or the table, once this player is in.
+    if (_tournament case final tournament?) {
+      await widget.server.joinTournament(tournament.code);
+      if (mounted) setState(() => _tournament = null);
+      return;
+    }
     await widget.server.joinRoom(_codeController.text);
     if (mounted) setState(() => _roomPreview = null);
   });
@@ -135,6 +169,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         setState(() {
           _tableNotFound = true;
           _roomPreview = null;
+          _tournament = null;
         });
         _codeFocus.unfocus();
       } else {
@@ -160,6 +195,47 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
       ],
     ),
   );
+
+  Widget _tournamentPreview(TournamentPreview tournament, double scale) =>
+      Container(
+        width: double.infinity,
+        margin: EdgeInsets.symmetric(horizontal: 14 * scale),
+        padding: EdgeInsets.all(15 * scale),
+        decoration: BoxDecoration(
+          color: context.spa.panel,
+          borderRadius: BorderRadius.circular(16 * scale),
+          border: Border.all(color: context.spa.accentLine),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${tournament.hostName}’s 2v2 Tournament',
+              style: TextStyle(
+                color: context.spa.text,
+                fontSize: 14 * scale,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            SizedBox(height: 5 * scale),
+            Text(
+              '${tournament.playerCount} of ${tournament.maxPlayers} players · '
+              '${tournament.aces == AceRule.none ? 'No aces · ' : ''}'
+              '${tournament.targetScore} Pts a match\n'
+              '${tournament.isOpen
+                  ? 'You choose your partner in the lobby.'
+                  : tournament.isMember
+                  ? 'It has started, and your place is still yours.'
+                  : 'It has already started.'}',
+              style: TextStyle(
+                color: context.spa.muted,
+                fontSize: 11 * scale,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _tablePreview(double scale) {
     final preview = _roomPreview;
@@ -421,13 +497,14 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                               onChanged: (_) {
                                 setState(() {
                                   _roomPreview = null;
+                                  _tournament = null;
                                   _tableNotFound = false;
                                 });
                                 if (_codeController.text.length == 5) {
                                   unawaited(_hideKeyboardAfterCompleteCode());
                                 }
                               },
-                              onSubmitted: (_) => _roomPreview == null
+                              onSubmitted: (_) => !_hasFound
                                   ? _searchRoom()
                                   : _connectToTable(),
                             ),
@@ -467,6 +544,10 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                if (_tournament case final tournament?) ...[
+                  SizedBox(height: 15 * scale),
+                  _tournamentPreview(tournament, scale),
+                ],
                 if (_roomPreview != null && !_tableNotFound) ...[
                   SizedBox(height: 15 * scale),
                   _tablePreview(scale),
@@ -495,7 +576,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                       ),
                       onPressed: _isJoining
                           ? null
-                          : _roomPreview == null
+                          : !_hasFound
                           ? _searchRoom
                           : _canJoin
                           ? _connectToTable

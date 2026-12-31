@@ -105,6 +105,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     }
     setState(() => _creating = true);
     try {
+      if (_mode == 'TOURNAMENT') {
+        await widget.server.createTournament(
+          _targetScore,
+          aces: _aces,
+          turnTimerSeconds: _timerSeconds,
+        );
+        return;
+      }
       // The home screen opens the table as soon as the server has set it.
       await widget.server.createRoom(
         _targetScore,
@@ -343,7 +351,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 .toDouble();
             final deckCount = _aces.deckSize;
             final format = _players == 4
-                ? (_mode == 'TEAM_2V2' ? '2v2' : '1v3')
+                ? switch (_mode) {
+                    'TOURNAMENT' => 'Tournament',
+                    'TEAM_2V2' => '2v2',
+                    _ => '1v3',
+                  }
                 : _players.toString() + 'P';
             return Column(
               children: [
@@ -473,6 +485,19 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                     ),
                                   ],
                                 ),
+                                SizedBox(height: 7 * scale),
+                                Row(
+                                  children: [
+                                    _formatCard(
+                                      '2v2 Tournament',
+                                      '4 to 16 players in pairs, until one pair is left',
+                                      Icons.emoji_events_outlined,
+                                      4,
+                                      'TOURNAMENT',
+                                      scale,
+                                    ),
+                                  ],
+                                ),
                                 SizedBox(height: 9 * scale),
                                 _sectionLabel(
                                   'Aces in the Deck',
@@ -550,14 +575,21 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            _creating
-                                ? 'Creating table...'
-                                : 'Create Table & Get Code',
-                            style: TextStyle(
-                              color: TableColors.green,
-                              fontSize: 12 * scale,
-                              fontWeight: FontWeight.w900,
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _creating
+                                    ? 'Creating...'
+                                    : _mode == 'TOURNAMENT'
+                                    ? 'Create Tournament & Get Code'
+                                    : 'Create Table & Get Code',
+                                style: TextStyle(
+                                  color: TableColors.green,
+                                  fontSize: 12 * scale,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
                             ),
                           ),
                           SizedBox(width: 7 * scale),

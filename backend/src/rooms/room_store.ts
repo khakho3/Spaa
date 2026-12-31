@@ -30,6 +30,7 @@ import type {
   Room,
   RoomPreview,
   ScoringMode,
+  TournamentTable,
   TurnTimerSeconds,
 } from '../game/types.js';
 
@@ -56,12 +57,28 @@ function newPlayer(
   };
 }
 
-function makeCode(): string {
+export function makeCode(): string {
   return Array.from({ length: 5 }, () => ROOM_ALPHABET[randomInt(ROOM_ALPHABET.length)]).join('');
+}
+
+/** The settings a table and a tournament have in common. They come from a client, so check them. */
+export function checkTableSettings(input: { targetScore: number; turnTimerSeconds: number }): void {
+  if (!Number.isSafeInteger(input.targetScore) || input.targetScore < 1) {
+    throw new GameError('INVALID_TARGET_SCORE', 'Choose a positive whole-number winning score.');
+  }
+  if (![0, 12, 15].includes(input.turnTimerSeconds)) {
+    throw new GameError('INVALID_TURN_TIMER', 'Choose a 12-second, 15-second, or disabled turn timer.');
+  }
 }
 
 export class RoomStore {
   private readonly rooms = new Map<string, Room>();
+
+  constructor(private readonly codeInUse: (code: string) => boolean = () => false) {}
+
+  has(code: string): boolean {
+    return this.rooms.has(code);
+  }
 
   /** False once a table has been closed, even if an old timer still refers to it. */
   isOpen(room: Room): boolean {
@@ -81,9 +98,8 @@ export class RoomStore {
     includeAces?: boolean;
     turnTimerSeconds?: TurnTimerSeconds;
   }): Room {
-    if (!Number.isSafeInteger(input.targetScore) || input.targetScore < 1) {
-      throw new GameError('INVALID_TARGET_SCORE', 'Choose a positive whole-number winning score.');
-    }
+    const turnTimerSeconds = input.turnTimerSeconds ?? 12;
+    checkTableSettings({ targetScore: input.targetScore, turnTimerSeconds });
     const maxPlayers = input.maxPlayers ?? 2;
     if (![2, 3, 4].includes(maxPlayers)) {
       throw new GameError('INVALID_PLAYER_COUNT', 'A Spa table supports two, three, or four players.');
@@ -92,10 +108,6 @@ export class RoomStore {
     const includeAces = input.includeAces !== false;
     const scoringMode = input.scoringMode ?? 'INDIVIDUAL';
     const aiDifficulty = input.aiDifficulty ?? 'STREET_PRO';
-    const turnTimerSeconds = input.turnTimerSeconds ?? 12;
-    if (![0, 12, 15].includes(turnTimerSeconds)) {
-      throw new GameError('INVALID_TURN_TIMER', 'Choose a 12-second, 15-second, or disabled turn timer.');
-    }
     if (!['CASUAL', 'STREET_PRO', 'DRY_6_MASTER'].includes(aiDifficulty)) {
       throw new GameError('INVALID_AI_DIFFICULTY', 'Choose a supported AI skill level.');
     }
@@ -107,7 +119,7 @@ export class RoomStore {
     }
 
     let code = makeCode();
-    while (this.rooms.has(code)) code = makeCode();
+    while (this.rooms.has(code) || this.codeInUse(code)) code = makeCode();
 
     const host = newPlayer(
       {
@@ -178,9 +190,52 @@ export class RoomStore {
       matchRecorded: false,
       rematchVotes: [],
       emptySince: null,
+      tournament: null,
     };
     this.rooms.set(code, room);
     return room;
+  }
+
+  /**
+   * Opens a table for one tournament match and starts it. The four seats belong to
+   * the players from the start, and each takes theirs with joinRoom.
+   */
+  createTournamentTable(input: {
+    tournament: TournamentTable;
+    targetScore: number;
+    includeAces: boolean;
+    includeAceOfSpades: boolean;
+    turnTimerSeconds: TurnTimerSeconds;
+    seats: Array<Pick<Player, 'id' | 'name' | 'publicName'> & { left: boolean }>;
+  }): Room {
+    const [first] = input.seats;
+    const room = this.createRoom({
+      playerId: first!.id,
+      playerName: first!.name,
+      socketId: '',
+      targetScore: input.targetScore,
+      maxPlayers: 4,
+      scoringMode: 'TEAM_2V2',
+      includeAces: input.includeAces,
+      includeAceOfSpades: input.includeAceOfSpades,
+      turnTimerSeconds: input.turnTimerSeconds,
+    });
+    room.tournament = input.tournament;
+    room.players = input.seats.map(({ left, ...seat }, seatIndex) => ({
+      ...newPlayer({ ...seat, seatIndex, socketId: null }, room.scoringMode),
+      connected: false,
+      status: left ? 'LEFT' : 'PLAYING',
+    }));
+    room.emptySince = Date.now();
+    room.matchStartedAt = Date.now();
+    prepareDeckCut(room, room.players[0]!.id, room.players[1]!.id);
+    return room;
+  }
+
+  /** Whether two people are at the same table now. */
+  sharedBy(playerId: string, otherId: string): boolean {
+    return [...this.rooms.values()].some(({ players }) =>
+      [playerId, otherId].every((wanted) => players.some(({ id }) => id === wanted)));
   }
 
   createAiRoom(input: {
@@ -335,7 +390,7 @@ export class RoomStore {
   }
 
   /** One person, one table: taking a new seat gives up any seat held elsewhere. */
-  releaseOtherTables(playerId: string, keepRoomCode: string): DepartedTable[] {
+  releaseOtherTables(playerId: string, keepRoomCode: string | null): DepartedTable[] {
     const departed: DepartedTable[] = [];
     for (const room of [...this.rooms.values()]) {
       const player = room.players.find((candidate) => candidate.id === playerId);
@@ -368,6 +423,9 @@ export class RoomStore {
     if (room.phase !== 'MATCH_OVER') {
       throw new GameError('MATCH_NOT_OVER', 'The current match is still in progress.');
     }
+    if (room.tournament !== null) {
+      throw new GameError('TOURNAMENT_MATCH', 'A tournament match is played once.');
+    }
     if (isBotSeat(room, playerId)) {
       throw new GameError('NOT_IN_ROOM', 'You have left this table.');
     }
@@ -377,10 +435,11 @@ export class RoomStore {
   }
 
   /** Deletes tables that nobody has been connected to for a while. */
-  sweepAbandoned(maxEmptyMs: number): Room[] {
-    const abandoned = [...this.rooms.values()].filter(
-      (room) => room.emptySince !== null && Date.now() - room.emptySince >= maxEmptyMs,
-    );
+  sweepAbandoned(maxEmptyMs: number, maxEmptyTournamentMs = maxEmptyMs): Room[] {
+    const abandoned = [...this.rooms.values()].filter((room) =>
+      room.emptySince !== null &&
+      // Other teams are waiting for the result of a tournament match.
+      Date.now() - room.emptySince >= (room.tournament ? maxEmptyTournamentMs : maxEmptyMs));
     for (const room of abandoned) this.rooms.delete(room.code);
     return abandoned;
   }

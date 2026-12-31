@@ -124,6 +124,12 @@ export type ScoringMode = 'INDIVIDUAL' | 'TEAM_2V2';
 export type MaxPlayers = 2 | 3 | 4;
 export type AiDifficulty = 'CASUAL' | 'STREET_PRO' | 'DRY_6_MASTER';
 
+export interface TournamentTable {
+  code: string;
+  /** For example "Semi-finals". */
+  roundName: string;
+}
+
 export interface Room {
   code: string;
   hostId: string;
@@ -187,6 +193,8 @@ export interface Room {
   rematchVotes: string[];
   /** When the last connected person dropped off; null while someone is here. */
   emptySince: number | null;
+  /** Set when this match is part of a tournament. */
+  tournament: TournamentTable | null;
 }
 
 export interface PlayerView {
@@ -253,6 +261,7 @@ export interface RoomView {
   matchReport: MatchReport | null;
   /** Present once the match is over: who wants another, and who must agree. */
   rematch: { votes: string[]; needed: string[] } | null;
+  tournament: TournamentTable | null;
 }
 
 export interface RoomPreviewPlayer {

@@ -8,6 +8,7 @@ import '../game/cards.dart';
 import '../game/game_clock.dart';
 import '../game/progress.dart';
 import '../game/room.dart';
+import '../game/social.dart';
 import 'game_server_service.dart' show GameServerException;
 import 'game_session.dart';
 
@@ -130,6 +131,8 @@ class LocalAiGameService implements GameSession {
   final ValueListenable<bool> isConnected = ValueNotifier(true);
   @override
   final ValueListenable<MatchProgress?> progress = ValueNotifier(null);
+  @override
+  final ValueListenable<Friends?> friends = ValueNotifier(null);
   @override
   Stream<String> get closures => const Stream.empty();
 
@@ -456,6 +459,10 @@ class LocalAiGameService implements GameSession {
     _roundTeamPoints = [0, 0];
     _shuffle(dealer: _roundWinner!);
   }
+
+  /// The AI opponents have no friends list.
+  @override
+  Future<void> addFriend(String playerId) async {}
 
   @override
   Future<void> rematch() async {

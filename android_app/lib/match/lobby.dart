@@ -1,18 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../game/room.dart';
 import '../game/table_view.dart';
 import '../services/game_session.dart';
-import '../services/phone_bridge.dart';
 import '../theme/spa_theme.dart';
+import '../widgets/add_tablemates.dart';
+import 'code_card.dart';
 import 'pieces.dart';
-
-/// Where an invite link leads: the iPhone version, which also runs in any browser.
-const _inviteUrl = String.fromEnvironment(
-  'SPA_INVITE_URL',
-  defaultValue: 'https://ghanaian-spa-card-game.vercel.app',
-);
 
 /// A table before its match: the code to share, and who has sat down.
 class TableLobby extends StatelessWidget {
@@ -32,28 +26,6 @@ class TableLobby extends StatelessWidget {
   final bool isBusy;
   final Act act;
   final VoidCallback onLeave;
-
-  Future<void> _copyCode(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: room.roomCode));
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Room code copied. Send it to your friend.'),
-      ),
-    );
-  }
-
-  Future<void> _invite(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final text =
-        'Join my Spa table. Code: ${room.roomCode}\n'
-        '$_inviteUrl/?room=${room.roomCode}';
-    if (await PhoneBridge.share(text)) return;
-    await Clipboard.setData(ClipboardData(text: text));
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Invite copied. Paste it to your friends.')),
-    );
-  }
 
   String get _format => switch (room.maxPlayers) {
     2 => '1v1',
@@ -95,7 +67,14 @@ class TableLobby extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      _codeCard(context, scale),
+                      CodeCard(
+                        what: 'table',
+                        code: room.roomCode,
+                        details:
+                            '${room.deckSize} Cards · ${room.aces == AceRule.none ? 'No aces · ' : ''}$_format · ${room.targetScore} Pts · '
+                            '${room.turnTimerSeconds == 0 ? 'No timer' : '${room.turnTimerSeconds}s turns'}',
+                        scale: scale,
+                      ),
                       if (room.maxPlayers == 4) ...[
                         SizedBox(height: 12 * scale),
                         _modeSwitch(),
@@ -141,6 +120,14 @@ class TableLobby extends StatelessWidget {
                             ],
                           ),
                         ),
+                      SizedBox(height: 10 * scale),
+                      AddTablemates(
+                        session: session,
+                        people: [for (final p in room.players) (p.id, p.name)],
+                        myId: room.myPlayerId,
+                        isBusy: isBusy,
+                        act: act,
+                      ),
                     ],
                   ),
                 ),
@@ -214,76 +201,6 @@ class TableLobby extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 54),
-      ],
-    ),
-  );
-
-  Widget _codeCard(BuildContext context, double scale) => Container(
-    padding: EdgeInsets.all(13 * scale),
-    decoration: BoxDecoration(
-      color: context.spa.panel.withValues(alpha: 0.88),
-      borderRadius: BorderRadius.circular(18 * scale),
-      border: Border.all(color: context.spa.accent.withValues(alpha: 0.46)),
-    ),
-    child: Column(
-      children: [
-        Text(
-          'TABLE CODE',
-          style: TextStyle(
-            color: context.spa.accent,
-            fontSize: 9.5 * scale,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.1,
-          ),
-        ),
-        SizedBox(height: 7 * scale),
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(vertical: 7 * scale),
-          decoration: BoxDecoration(
-            color: context.spa.well,
-            borderRadius: BorderRadius.circular(11 * scale),
-            border: Border.all(color: context.spa.line.withValues(alpha: 0.45)),
-          ),
-          child: Text(
-            room.roomCode.split('').join(' '),
-            semanticsLabel: room.roomCode.split('').join(' '),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: context.spa.accent,
-              fontSize: 31 * scale,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 5 * scale,
-            ),
-          ),
-        ),
-        SizedBox(height: 9 * scale),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton(
-                onPressed: () => _copyCode(context),
-                style: matchButtonStyle(context, isPrimary: false),
-                child: const Text('Copy code'),
-              ),
-            ),
-            SizedBox(width: 8 * scale),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => _invite(context),
-                style: matchButtonStyle(context),
-                child: const Text('Invite friends'),
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: 9 * scale),
-        _quietText(
-          context,
-          '${room.deckSize} Cards · ${room.aces == AceRule.none ? 'No aces · ' : ''}$_format · ${room.targetScore} Pts · '
-          '${room.turnTimerSeconds == 0 ? 'No timer' : '${room.turnTimerSeconds}s turns'}',
-          scale,
-        ),
       ],
     ),
   );

@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { delimiter, join } from 'node:path';
 
 import { createSupabaseAuthenticator } from './auth/supabase_auth.js';
+import { FriendStore } from './friends/friend_store.js';
 import { createGameServer } from './game_server.js';
 import { StatsStore } from './stats/stats_store.js';
 
@@ -28,16 +29,18 @@ const statsDirectory =
   join(process.cwd(), 'data');
 
 const stats = await StatsStore.open(statsDirectory);
+const friends = await FriendStore.open(statsDirectory);
 const server = createGameServer({
   authenticate: createSupabaseAuthenticator(supabaseUrl, supabaseKey),
   stats,
+  friends,
   allowedOrigins: corsOrigins,
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, async () => {
     // A result from the last second may still be waiting to be written.
-    await stats.flush();
+    await Promise.all([stats.flush(), friends.flush()]);
     process.exit(0);
   });
 }

@@ -23,15 +23,17 @@ The brand mark uses a small fan of playing cards. The supplied card photographs 
 
 The welcome screen follows the supplied video’s composition: a soft lilac-to-peach background, centered focal artwork, short greeting and supporting line, then one dark pill-shaped Continue button. The user’s fan of playing cards replaces the video’s glowing orb.
 
-## 2.2 Light and dark mode (Android)
+## 2.2 Light and dark mode
 
-The Android app has a light and a dark mode. It follows the phone's setting until the player chooses for themselves: with the sun or moon button on the home screen, or with Phone, Light, or Dark on the profile screen. The choice is remembered on the phone. The web client has only the dark look.
+Both clients have a light and a dark mode. They follow the device's setting until the player chooses for themselves: with the sun or moon button on the home screen, or on the profile screen. The choice is remembered on the device.
 
 - **Dark** is the deep green and gold of the original design. The welcome and sign-in screens are near black.
 - **Light** has cream surfaces, dark green text, and a deeper gold for text and lines, because bright gold cannot be read on cream.
 - **The same in both:** the wooden table and everything on it, the playing cards, the particles, and gold buttons with green text.
 
 The colours that differ are in `SpaPalette` in `android_app/lib/theme/spa_theme.dart`, and screens read them with `context.spa`. A test checks that text has a contrast of at least 4.5 to 1 on every surface in both modes. New screens should use the palette, not fixed colours.
+
+The web client has the same colours as CSS variables in `ios_web/src/app/globals.css`. A short script in the page's head sets the mode before anything is drawn, so the page never flashes in the wrong colours.
 
 ## 3. Core user journeys
 
@@ -51,6 +53,17 @@ The colours that differ are in `SpaPalette` in `android_app/lib/theme/spa_theme.
 4. Friends join and appear in the lobby.
 5. In Team 2v2, each row of the lobby is one team. Tapping a player on the other team makes them your partner.
 6. When the room is ready, the host starts the match.
+
+### 3.2.1 Tournament
+
+1. The host picks 2v2 Tournament when creating a table and shares the code. Friends enter it where they would enter a room code.
+2. In the lobby each row is one team. Tapping a player makes them your partner. The host can start once everyone has one, and the screen says what is missing.
+3. Each player's table opens by itself. After a match the player returns to the tournament, which shows every round and score.
+4. The next table opens by itself after a countdown. Players who are out can follow the rest.
+
+### 3.2.2 Friends
+
+The button on the home screen opens the friends list and shows a badge when requests are waiting. It has the player's own code, a box for someone else's, requests both ways, and who is online. Lobbies, tournaments, and match results also offer to add the people in them.
 
 ### 3.3 Join by invitation
 

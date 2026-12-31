@@ -97,6 +97,7 @@ export type Room = {
   actionEndsAt?: number | null;
   matchReport?: MatchReport | null;
   rematch?: { votes: string[]; needed: string[] } | null;
+  tournament?: { code: string; roundName: string } | null;
   /** The server's clock when it sent this, for phones whose own clock is wrong. */
   serverTime?: number;
 };
@@ -153,3 +154,35 @@ export type Leaderboard = {
   me: LeaderboardEntry | null;
   playerCount: number;
 };
+
+export type Person = { id: string; name: string };
+export type Friends = {
+  code: string;
+  friends: Array<Person & { online: boolean }>;
+  incoming: Person[];
+  outgoing: Person[];
+};
+
+export type TournamentMatch = { teamIds: [number, number]; scores: [number, number]; winnerTeamId: number | null };
+export type TournamentRound = { name: string; matches: TournamentMatch[]; byeTeamId: number | null };
+export type Tournament = {
+  serverTime: number;
+  code: string;
+  hostId: string;
+  myPlayerId: string;
+  phase: 'LOBBY' | 'PLAYING' | 'FINISHED';
+  targetScore: number;
+  includeAces: boolean;
+  includeAceOfSpades: boolean;
+  turnTimerSeconds: number;
+  minPlayers: number;
+  maxPlayers: number;
+  players: Array<Person & { connected: boolean; left: boolean; teamId: number }>;
+  rounds: TournamentRound[];
+  nextRoundAt: number | null;
+  championTeamId: number | null;
+  myRoomCode: string | null;
+};
+export type TournamentPreview = Pick<
+  Tournament, 'code' | 'phase' | 'targetScore' | 'includeAces' | 'includeAceOfSpades' | 'turnTimerSeconds' | 'maxPlayers'
+> & { hostName: string; playerCount: number; isMember: boolean };

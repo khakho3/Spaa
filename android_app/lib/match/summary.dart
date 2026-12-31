@@ -11,6 +11,7 @@ import '../game/room.dart';
 import '../game/table_view.dart';
 import '../services/game_session.dart';
 import '../theme/spa_theme.dart';
+import '../widgets/add_tablemates.dart';
 import '../widgets/progress_pieces.dart';
 import 'pieces.dart';
 import 'preparation.dart' show QuietNote;
@@ -111,6 +112,14 @@ class _SummaryState extends State<Summary> {
       if (_isMatchOver && progress != null) _Rewards(progress),
       if (_isMatchOver && report != null)
         _Report(report: report, me: _room.myPlayerId),
+      if (_isMatchOver)
+        AddTablemates(
+          session: widget.session,
+          people: [for (final p in _room.players) (p.id, p.name)],
+          myId: _room.myPlayerId,
+          isBusy: widget.isBusy,
+          act: widget.act,
+        ),
       if (_isMatchOver) _afterMatch() else _nextRound(),
     ];
     return Center(
@@ -192,7 +201,11 @@ class _SummaryState extends State<Summary> {
         FilledButton(
           onPressed: widget.onLeave,
           style: matchButtonStyle(context, isPrimary: rematch == null),
-          child: const Text('Back to lobby'),
+          child: Text(
+            _room.tournament == null
+                ? 'Back to lobby'
+                : 'Back to the tournament',
+          ),
         ),
         if (_room.isLocal)
           const QuietNote(

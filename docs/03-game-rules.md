@@ -12,6 +12,15 @@ Be the first player, or the first team in a four-player game, to reach the table
 - In a four-player room, players can choose an open seat before the host starts the game. The host selects 1 vs 3 or 2 vs 2 before play begins. In 2 vs 2, players can also choose their partner until the host starts the game, even when every seat is taken.
 - Partners do not use table talk or signals. Play is the only way to communicate.
 
+## Tournaments
+
+- A tournament is a 2v2 knockout for 4 to 16 players. Everybody joins with one code, and players choose their partners until the host starts it.
+- It can start once the number of players is even, so that everyone has a partner.
+- The first matches are drawn at random. A pair that loses a match is out, and winners play each other until one pair is left.
+- With an odd number of teams, one team rests and goes straight to the next round. A team that has rested waits its turn before it rests again.
+- Every match follows the normal 2v2 rules, with the target, aces, and timer the host chose for the tournament. There is no rematch.
+- When a player leaves, the AI plays for them. They can come back with the tournament code.
+
 ## Deck and card order
 
 Use a standard deck after removing every 2, 3, 4, and 5, and the Ace of Spades. The remaining 35 cards are ranked from high to low:

@@ -1,0 +1,64 @@
+/* Tournaments and friends. */
+.tournament-page .spa-flow-scroll { padding-top: 2px; }
+.spa-format-card.wide { grid-column: 1 / -1; min-height: 62px; }
+.tournament-teams { margin-top: 14px; text-align: center; }
+.tournament-teams h2, .tournament-progress h2 { margin: 0; font-size: 17px; font-weight: 800; text-wrap: balance; }
+.tournament-teams > p, .tournament-progress > p { margin: 5px 0 11px; color: var(--muted); font-size: 12px; }
+.tournament-teams ol { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.tournament-teams li { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 6px; padding: 6px 7px 6px 11px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.tournament-teams li.mine { border-color: var(--accent); }
+.tournament-teams li > small { color: var(--muted); font-size: 11px; font-weight: 700; }
+.tournament-teams li > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tournament-teams button, .open-place { min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--row); text-align: left; }
+.tournament-teams button:disabled { opacity: 1; cursor: default; }
+.tournament-teams button:enabled { border-color: var(--accent-line); }
+.tournament-teams b { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.tournament-teams button small, .open-place small { color: var(--muted); font-size: 10.5px; }
+.tournament-teams button:enabled small { color: var(--accent); }
+.open-place { border-style: dashed; color: var(--muted); background: transparent; }
+.tournament-progress { padding: 16px 14px; border: 1px solid var(--accent-line); border-radius: 16px; background: var(--raised); text-align: center; }
+.tournament-progress p:last-child { margin-bottom: 0; }
+.tournament-progress.champion { background: var(--highlight); }
+.tournament-progress.champion h2 { color: var(--accent); font-size: 21px; }
+.bracket-match { margin-bottom: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.bracket-match.mine { border-color: var(--accent); }
+.bracket-match p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 9px 13px; font-size: 13px; }
+.bracket-match p + p { border-top: 1px solid var(--line); }
+.bracket-match span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bracket-match strong { font-variant-numeric: tabular-nums; }
+.bracket-match .won { color: var(--accent); font-weight: 800; }
+.bracket-match .lost { color: var(--muted); }
+.bracket-bye { margin: 0 0 8px; padding: 9px 13px; border: 1px dashed var(--line); border-radius: 13px; color: var(--muted); font-size: 12px; }
+.bracket-bye b { color: var(--ink); }
+
+.friend-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 15px; border: 1px solid var(--accent-line); border-radius: 16px; background: var(--raised); }
+.friend-code span { display: grid; gap: 4px; }
+.friend-code small { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .6px; }
+.friend-code b { color: var(--accent); font-size: 24px; letter-spacing: .18em; }
+.friend-code button, .friend-form button, .friend-list button { min-height: 38px; padding: 0 14px; border: 1px solid var(--gold); border-radius: 11px; color: var(--forest); background: var(--gold); font-size: 12px; font-weight: 800; }
+.friend-form { display: flex; gap: 8px; margin-top: 10px; }
+.friend-form input { min-width: 0; flex: 1; min-height: 44px; padding: 0 13px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--well); font-size: 16px; }
+.friend-form input::placeholder { color: var(--muted); }
+.friend-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.friend-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.friend-list li { display: flex; align-items: center; gap: 9px; padding: 8px 9px 8px 11px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.friend-list i { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 1px solid var(--accent-line); border-radius: 50%; color: var(--accent); background: var(--tint); font-size: 12px; font-style: normal; font-weight: 800; }
+.friend-list b { min-width: 0; flex: 1; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.friend-list small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.friend-list small.online { color: var(--positive); }
+.friend-list .quiet { border-color: var(--line); color: var(--ink); background: transparent; }
+.add-tablemates { margin-top: 14px; text-align: center; }
+.add-tablemates > small { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .6px; }
+.add-tablemates > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 7px; }
+.add-tablemates button { min-height: 34px; padding: 0 13px; border: 1px solid var(--accent-line); border-radius: 999px; color: var(--accent); background: var(--raised); font-size: 12px; font-weight: 700; }
+.spa-header-actions .friends-button { position: relative; }
+.friends-button em { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; display: grid; place-items: center; padding: 0 4px; border-radius: 9px; color: #fff; background: #b8353b; font-size: 10px; font-style: normal; font-weight: 800; }
+.friends-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tournament-preview { padding: 15px; border: 1px solid var(--accent-line); border-radius: 16px; background: var(--raised); }
+.tournament-preview b { font-size: 15px; }
+.tournament-preview p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+@media (min-width: 600px) {
+  .tournament-page .spa-flow-scroll { max-width: 620px; }
+  .spa-join-scroll .tournament-preview { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
+}
+.tournament-page .spa-lobby-footer p { margin: 0; color: var(--muted); text-align: center; font-size: 11.5px; }

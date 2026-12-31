@@ -21,4 +21,6 @@ export const timings = {
   nextRoundLimit: 30_000,
   /** With the turn timer off, a disconnected player's turn is played after this long. */
   awayTurnLimit: 20_000,
+  /** Between two rounds of a tournament, so people can look at the results. */
+  tournamentBreak: 12_000,
 };

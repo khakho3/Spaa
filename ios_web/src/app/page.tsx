@@ -7,20 +7,31 @@ import { EffectsLayer } from '@/effects/effects_layer';
 import { wakeSound } from '@/effects/sound';
 import { resetClock, syncClock } from '@/game/clock';
 import { aceSettings, type AceRule } from '@/game/table';
-import type { Leaderboard, LeaderboardScope, MatchProgress, PlayerProfile, Room } from '@/game/types';
+import { standing } from '@/game/tournament';
+import type { Friends, Leaderboard, LeaderboardScope, MatchProgress, PlayerProfile, Room, Tournament, TournamentPreview } from '@/game/types';
 import { supabase } from '@/lib/supabase';
+import { FriendsScreen } from './friends_pieces';
 import { MatchScreen } from './match_screen';
-import { CreateTableSetup, JoinTableScreen, ProfileScreen, QuickMatchSetup, RoomCloseDialog, SpaHome, TableLobbyScreen, type SpaPreview } from './spa_screens';
+import { CreateTableSetup, JoinTableScreen, ProfileScreen, QuickMatchSetup, RoomCloseDialog, SpaHome, TableLobbyScreen, type CloseKind, type SpaPreview } from './spa_screens';
+import { TournamentScreen } from './tournament_screen';
 
-type AppScreen = 'home' | 'quick' | 'create' | 'join' | 'profile';
+type AppScreen = 'home' | 'quick' | 'create' | 'join' | 'profile' | 'friends';
 type HomeTab = 'home' | 'leaderboard' | 'rules';
 type Ack = {
   ok?: boolean;
-  data?: { state?: Room; preview?: SpaPreview; profile?: PlayerProfile; leaderboard?: Leaderboard };
-  error?: { message?: string };
+  data?: {
+    state?: Room; preview?: SpaPreview; profile?: PlayerProfile; leaderboard?: Leaderboard;
+    friends?: Friends; tournament?: Tournament;
+  };
+  error?: { code?: string; message?: string };
 };
+/** The server said no, and why. Without a code it did not answer. */
+class Refusal extends Error {
+  constructor(message: string, readonly code?: string) { super(message); }
+}
 
 const ROOM_KEY = 'spa-room-code';
+const TOURNAMENT_KEY = 'spa-tournament-code';
 const INVITE_KEY = 'spa-invite';
 const ANSWER_MS = 12000;
 const OFFLINE_NOTICE = 'Could not reach the game server. Trying again…';
@@ -69,8 +80,11 @@ function SpaApp() {
   const [turnTimerSeconds, setTurnTimerSeconds] = useState(12);
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomPreview, setRoomPreview] = useState<SpaPreview | null>(null);
-  const [closeChoice, setCloseChoice] = useState<'close' | 'leave' | 'forfeit' | null>(null);
+  const [closeChoice, setCloseChoice] = useState<CloseKind | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
+  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [tournamentPreview, setTournamentPreview] = useState<TournamentPreview | null>(null);
+  const [friends, setFriends] = useState<Friends | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
@@ -78,6 +92,7 @@ function SpaApp() {
   const [serverConnected, setServerConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const roomCodeRef = useRef<string | null>(null);
+  const tournamentCodeRef = useRef<string | null>(null);
   const accessToken = useRef('');
   const userId = session?.user.id;
 
@@ -94,6 +109,31 @@ function SpaApp() {
     window.localStorage.removeItem(ROOM_KEY);
     setRoom(null);
     setProgress(null);
+    setCloseChoice(null);
+  }, []);
+
+  /** Shows a tournament, and sits down at the table it has ready for this player. */
+  const enterTournament = useCallback((state: Tournament) => {
+    syncClock(state.serverTime);
+    tournamentCodeRef.current = state.code;
+    window.localStorage.setItem(TOURNAMENT_KEY, state.code);
+    setTournament(state);
+    const socket = socketRef.current;
+    const table = state.myRoomCode;
+    if (!table || !socket || table === roomCodeRef.current) return;
+    roomCodeRef.current = table;
+    setCloseChoice(null);
+    socket.timeout(ANSWER_MS).emit('join_room', { roomCode: table }, (error: Error | null, response?: Ack) => {
+      if (roomCodeRef.current !== table) return;
+      if (response?.data?.state) enterRoom(response.data.state);
+      // The next update from the tournament tries again.
+      else if (!error || socket.connected) roomCodeRef.current = null;
+    });
+  }, [enterRoom]);
+  const forgetTournament = useCallback(() => {
+    tournamentCodeRef.current = null;
+    window.localStorage.removeItem(TOURNAMENT_KEY);
+    setTournament(null);
     setCloseChoice(null);
   }, []);
 
@@ -114,6 +154,7 @@ function SpaApp() {
 
   useEffect(() => {
     roomCodeRef.current = window.localStorage.getItem(ROOM_KEY);
+    tournamentCodeRef.current = window.localStorage.getItem(TOURNAMENT_KEY);
     // An invite link carries the code. Keep it through sign-in, and out of the address bar.
     const invite = cleanCode(new URLSearchParams(window.location.search).get('room') ?? '');
     if (invite.length !== 5) return;
@@ -160,13 +201,23 @@ function SpaApp() {
       socket.timeout(ANSWER_MS).emit('get_profile', {}, (error: Error | null, response?: Ack) => {
         if (!error && response?.data?.profile) setProfile(response.data.profile);
       });
+      socket.timeout(ANSWER_MS).emit('get_friends', {}, (error: Error | null, response?: Ack) => {
+        if (!error && response?.data?.friends) setFriends(response.data.friends);
+      });
+      const cup = tournamentCodeRef.current;
       const code = roomCodeRef.current;
+      if (cup) socket.timeout(ANSWER_MS).emit('join_tournament', { code: cup }, (error: Error | null, response?: Ack) => {
+        if (error || tournamentCodeRef.current !== cup) return;
+        if (response?.data?.tournament) { enterTournament(response.data.tournament); return; }
+        forgetTournament();
+        setNotice('Your last tournament has closed.');
+      });
       if (!code) return;
       socket.timeout(ANSWER_MS).emit('join_room', { roomCode: code }, (error: Error | null, response?: Ack) => {
         if (error || roomCodeRef.current !== code) return;
         if (response?.data?.state) { enterRoom(response.data.state); return; }
         forgetRoom();
-        setNotice('Your last table has closed.');
+        if (!cup) setNotice('Your last table has closed.');
       });
     });
     socket.on('disconnect', () => setServerConnected(false));
@@ -176,16 +227,27 @@ function SpaApp() {
     socket.on('room_closed', ({ roomCode }: { roomCode: string }) => {
       if (roomCodeRef.current !== roomCode) return;
       forgetRoom();
+      if (tournamentCodeRef.current) return;
       setScreen('join');
       setNotice('The host closed this table. Enter another room code to join.');
+    });
+    socket.on('friends_changed', setFriends);
+    socket.on('tournament_state', (state: Tournament) => {
+      if (state.code === tournamentCodeRef.current) enterTournament(state);
+    });
+    socket.on('tournament_closed', ({ code }: { code: string }) => {
+      if (tournamentCodeRef.current !== code) return;
+      forgetTournament();
+      setScreen('join');
+      setNotice('The host closed this tournament.');
     });
     socket.on('connect_error', (error) => {
       setServerConnected(false);
       refusal = socket.active ? '' : error.message || 'Could not connect to the game server.';
       setNotice(refusal || OFFLINE_NOTICE);
     });
-    return () => { socket.disconnect(); socketRef.current = null; setServerConnected(false); setProfile(null); };
-  }, [userId, enterRoom, forgetRoom]);
+    return () => { socket.disconnect(); socketRef.current = null; setServerConnected(false); setProfile(null); setFriends(null); };
+  }, [userId, enterRoom, forgetRoom, enterTournament, forgetTournament]);
 
   const emit = useCallback(async (event: string, payload: Record<string, unknown> = {}) => {
     const socket = socketRef.current;
@@ -193,7 +255,7 @@ function SpaApp() {
     return await new Promise<Ack>((resolve, reject) => {
       socket.timeout(ANSWER_MS).emit(event, payload, (error: Error | null, response: Ack) => {
         if (error) reject(new Error('The server did not respond in time.'));
-        else if (!response?.ok) reject(new Error(response?.error?.message ?? 'The action failed.'));
+        else if (!response?.ok) reject(new Refusal(response?.error?.message ?? 'The action failed.', response?.error?.code ?? 'UNKNOWN'));
         else resolve(response);
       });
     });
@@ -230,6 +292,11 @@ function SpaApp() {
   }
 
   async function createRoom() {
+    if (scoringMode === 'TOURNAMENT') {
+      const { data } = await emit('create_tournament', { targetScore: Number(targetScore), ...aceSettings(aces), turnTimerSeconds });
+      if (data?.tournament) enterTournament(data.tournament);
+      return;
+    }
     const { data } = await emit('create_room', { targetScore: Number(targetScore), maxPlayers: playerCount, scoringMode: playerCount === 4 ? scoringMode : 'INDIVIDUAL', ...aceSettings(aces), turnTimerSeconds });
     if (data?.state) enterRoom(data.state);
   }
@@ -243,10 +310,25 @@ function SpaApp() {
   }
   async function searchRoom(code: string) {
     setRoomPreview(null);
-    const { data } = await emit('preview_room', { roomCode: code });
-    if (data?.preview) setRoomPreview(data.preview);
+    setTournamentPreview(null);
+    try {
+      const { data } = await emit('preview_room', { roomCode: code });
+      if (data?.preview) setRoomPreview(data.preview);
+    } catch (error) {
+      if (!(error instanceof Refusal) || error.code !== 'ROOM_NOT_FOUND') throw error;
+      // The code may belong to a tournament. If not, the first answer explains it best.
+      const found = await emit('preview_tournament', { code }).catch(() => null);
+      if (!found?.data?.tournament) throw error;
+      setTournamentPreview(found.data.tournament as unknown as TournamentPreview);
+    }
   }
   async function joinRoom() {
+    if (tournamentPreview) {
+      const { data } = await emit('join_tournament', { code: tournamentPreview.code });
+      setTournamentPreview(null);
+      if (data?.tournament) enterTournament(data.tournament);
+      return;
+    }
     const { data } = await emit('join_room', { roomCode: roomPreview?.roomCode ?? roomCodeInput });
     if (data?.state) enterRoom(data.state);
   }
@@ -278,6 +360,8 @@ function SpaApp() {
   function leaveMatch() {
     if (!room) return;
     const roomCode = room.roomCode;
+    // Walking out of a match that counts is walking out of its tournament.
+    if (room.tournament && room.phase !== 'MATCH_OVER') forgetTournament();
     forgetRoom();
     setScreen('home');
     void emit('leave_room', { roomCode })
@@ -285,9 +369,26 @@ function SpaApp() {
       .then(({ data }) => { if (data?.profile) setProfile(data.profile); })
       .catch(() => undefined);
   }
-  async function inviteFriends() {
-    if (!room) return;
-    const text = `Join my Spa table. Code: ${room.roomCode}\n${window.location.origin}/?room=${room.roomCode}`;
+  /** Before the start the place is given up; afterwards the AI takes over. */
+  function leaveTournament() {
+    if (!tournament) return;
+    const { code } = tournament;
+    forgetTournament();
+    forgetRoom();
+    setScreen('home');
+    void emit('leave_tournament', { code }).catch(() => undefined);
+  }
+  function askToLeaveTournament() {
+    if (!tournament) return;
+    const state = standing(tournament);
+    if (state === 'LOBBY') setCloseChoice(tournament.hostId === tournament.myPlayerId ? 'closeTournament' : 'leaveTournament');
+    else if (state === 'OUT' || tournament.phase === 'FINISHED') leaveTournament();
+    else setCloseChoice('forfeitTournament');
+  }
+  /** Friend lists come back as an update for every open page, this one included. */
+  const friendAction = (event: string, payload: Record<string, unknown>) => void run(() => emit(event, payload));
+  async function inviteFriends(code: string, what: string) {
+    const text = `Join my Spa ${what}. Code: ${code}\n${window.location.origin}/?room=${code}`;
     if (navigator.share) await navigator.share({ text }).catch(() => undefined);
     else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   }
@@ -301,6 +402,7 @@ function SpaApp() {
       const pasted = await navigator.clipboard.readText();
       setRoomCodeInput(cleanCode(pasted));
       setRoomPreview(null);
+      setTournamentPreview(null);
       setNotice('');
     } catch {
       setNotice('Clipboard access is unavailable. Type the room code instead.');
@@ -338,6 +440,24 @@ function SpaApp() {
     {notice && <p className="notice">{notice}</p>}
   </section></main>;
 
+  if (!room && tournament) return <>
+    <TournamentScreen
+      tournament={tournament} friends={friends} busy={busy} connected={serverConnected} notice={notice}
+      onBack={askToLeaveTournament}
+      onInvite={() => void inviteFriends(tournament.code, 'tournament')}
+      onPartner={(partnerId) => void run(() => emit('choose_tournament_partner', { code: tournament.code, partnerId }))}
+      onStart={() => void run(() => emit('start_tournament', { code: tournament.code }))}
+      onTable={() => enterTournament(tournament)}
+      onFriend={friendAction}
+    />
+    {closeChoice && <RoomCloseDialog kind={closeChoice} onNo={() => setCloseChoice(null)} onYes={leaveTournament} />}
+  </>;
+
+  if (!room && screen === 'friends') return <FriendsScreen
+    friends={friends} connected={serverConnected} busy={busy} notice={notice} act={friendAction}
+    onBack={() => { setScreen('home'); setNotice(''); }}
+  />;
+
   if (!room && screen === 'quick') return <QuickMatchSetup
     playerCount={quickPlayerCount} setPlayerCount={setQuickPlayerCount}
     scoringMode={quickScoringMode} setScoringMode={setQuickScoringMode}
@@ -363,10 +483,10 @@ function SpaApp() {
 
   if (!room && screen === 'join') return <JoinTableScreen
     code={roomCodeInput}
-    setCode={(code) => { setRoomCodeInput(code); setRoomPreview(null); setNotice(''); }}
-    preview={roomPreview} myId={userId} busy={busy} connected={serverConnected} notice={notice}
+    setCode={(code) => { setRoomCodeInput(code); setRoomPreview(null); setTournamentPreview(null); setNotice(''); }}
+    preview={roomPreview} tournament={tournamentPreview} myId={userId} busy={busy} connected={serverConnected} notice={notice}
     onHelp={showRules}
-    onBack={() => { setScreen('home'); setRoomPreview(null); setNotice(''); }}
+    onBack={() => { setScreen('home'); setRoomPreview(null); setTournamentPreview(null); setNotice(''); }}
     onPaste={() => void pasteRoomCode()}
     onSearch={() => void run(() => searchRoom(roomCodeInput))}
     onConnect={() => void run(joinRoom)}
@@ -377,7 +497,7 @@ function SpaApp() {
     email={session.user.email ?? ''}
     profile={profile}
     onBack={() => setScreen('home')}
-    onSignOut={() => { setScreen('home'); forgetRoom(); void supabase?.auth.signOut(); }}
+    onSignOut={() => { setScreen('home'); forgetRoom(); forgetTournament(); void supabase?.auth.signOut(); }}
   />;
 
   if (!room) return <SpaHome
@@ -389,6 +509,7 @@ function SpaApp() {
     onTab={setActiveTab}
     onOpen={setScreen}
     connected={serverConnected}
+    requests={friends?.incoming.length ?? 0}
   />;
 
   if (room.phase === 'WAITING_FOR_PLAYERS') return <>
@@ -397,10 +518,11 @@ function SpaApp() {
       busy={busy}
       notice={notice}
       onBack={() => setCloseChoice(room.hostId === room.myPlayerId ? 'close' : 'leave')}
-      onInvite={() => void inviteFriends()}
+      onInvite={() => void inviteFriends(room.roomCode, 'table')}
       onStart={() => void run(() => emit('start_room', { roomCode: room.roomCode }))}
       onMode={(mode) => void run(() => emit('set_scoring_mode', { roomCode: room.roomCode, scoringMode: mode }))}
       onPartner={(partnerId) => void run(() => emit('choose_partner', { roomCode: room.roomCode, partnerId }))}
+      friends={friends} onFriend={friendAction}
       onSeat={(seatIndex) => void run(() => emit('choose_seat', { roomCode: room.roomCode, seatIndex }))}
     />
     {closeChoice && <RoomCloseDialog
@@ -417,10 +539,11 @@ function SpaApp() {
       busy={busy}
       notice={notice}
       progress={progress}
+      friends={friends} onFriend={friendAction}
       act={(event, payload) => run(() => emit(event, { roomCode: room.roomCode, ...payload }))}
-      onLeave={() => (room.phase === 'MATCH_OVER' ? leaveMatch() : setCloseChoice('forfeit'))}
+      onLeave={() => (room.phase === 'MATCH_OVER' ? leaveMatch() : setCloseChoice(room.tournament ? 'forfeitTournament' : 'forfeit'))}
     />
-    {closeChoice === 'forfeit' && <RoomCloseDialog kind="forfeit" onNo={() => setCloseChoice(null)} onYes={leaveMatch} />}
+    {closeChoice && <RoomCloseDialog kind={closeChoice} onNo={() => setCloseChoice(null)} onYes={leaveMatch} />}
   </>;
 }
 

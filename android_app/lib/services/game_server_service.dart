@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../game/game_clock.dart';
 import '../game/progress.dart';
 import '../game/room.dart';
+import '../game/social.dart';
 import 'game_session.dart';
 
 class GameServerException implements Exception {
@@ -39,6 +40,7 @@ class GameServerService implements GameSession {
     defaultValue: 'https://my-spa-game.duckdns.org',
   );
   static const _roomKey = 'spa_room_code';
+  static const _tournamentKey = 'spa_tournament_code';
   static const _connectLimit = Duration(seconds: 15);
   static const _answerLimit = Duration(seconds: 12);
 
@@ -48,11 +50,23 @@ class GameServerService implements GameSession {
   final _isConnected = ValueNotifier(false);
   final _progress = ValueNotifier<MatchProgress?>(null);
   final _profile = ValueNotifier<PlayerProfile?>(null);
+  final _friends = ValueNotifier<Friends?>(null);
+  final _tournament = ValueNotifier<Tournament?>(null);
   final _closures = StreamController<String>.broadcast();
   io.Socket? _socket;
   Completer<void>? _connecting;
   bool _renewToken = false;
   String? _roomCode;
+  String? _tournamentCode;
+
+  /// The tournament table this phone is on its way to.
+  String? _takingSeatAt;
+
+  @override
+  ValueListenable<Friends?> get friends => _friends;
+
+  /// The tournament this player is in, or null.
+  ValueListenable<Tournament?> get tournament => _tournament;
 
   @override
   ValueListenable<Room?> get room => _room;
@@ -101,8 +115,26 @@ class GameServerService implements GameSession {
         })
         ..on('room_closed', (data) {
           if (data is Map && data['roomCode'] == _roomCode) {
-            _loseTable('The host closed this table.');
+            _loseTable(
+              _tournamentCode == null
+                  ? 'The host closed this table.'
+                  : 'This match has ended.',
+            );
           }
+        })
+        ..on('tournament_state', (data) {
+          if (data is Map && data['code'] == _tournamentCode) {
+            _showTournament(data);
+          }
+        })
+        ..on('tournament_closed', (data) {
+          if (data is Map && data['code'] == _tournamentCode) {
+            forgetTournament();
+            _closures.add('The host closed this tournament.');
+          }
+        })
+        ..on('friends_changed', (data) {
+          if (data is Map) _friends.value = Friends.fromJson(Json.from(data));
         })
         ..on('match_progress', (data) {
           if (data is! Map) return;
@@ -148,6 +180,7 @@ class GameServerService implements GameSession {
     _connecting?.complete();
     _connecting = null;
     unawaited(refreshProfile());
+    unawaited(refreshFriends());
     unawaited(_returnAfterDrop());
   }
 
@@ -182,10 +215,24 @@ class GameServerService implements GameSession {
     _connecting = null;
   }
 
-  /// Takes the player's seat again after the connection dropped in mid-game.
+  /// Takes the player's place again after the connection dropped in mid-game.
   Future<void> _returnAfterDrop() async {
+    final cup = _tournamentCode;
+    if (cup != null) {
+      try {
+        await joinTournament(cup);
+      } on GameServerException catch (error) {
+        if (error.wasRefused && _tournamentCode == cup) {
+          forgetTournament();
+          _closures.add('Your last tournament has closed.');
+        }
+      }
+    }
     final code = _roomCode;
     if (code == null) return;
+    // The tournament may have moved on to another table in the meantime.
+    final next = _tournament.value?.myRoomCode;
+    if (next != null && next != code) return;
     try {
       await joinRoom(code);
     } on GameServerException catch (error) {
@@ -200,6 +247,7 @@ class GameServerService implements GameSession {
   Future<void> resume() async {
     final preferences = await SharedPreferences.getInstance();
     _roomCode ??= preferences.getString(_roomKey);
+    _tournamentCode ??= preferences.getString(_tournamentKey);
     try {
       await connect();
     } on GameServerException {
@@ -216,6 +264,128 @@ class GameServerService implements GameSession {
     } on GameServerException {
       // Servers from before player records never answer. The app copes without.
     }
+  }
+
+  Future<void> refreshFriends() async {
+    try {
+      _keepFriends(await _request('get_friends'));
+    } on GameServerException {
+      // The list stays as it was.
+    }
+  }
+
+  void _keepFriends(Json response) {
+    final friends = response['friends'];
+    if (friends is Map) _friends.value = Friends.fromJson(Json.from(friends));
+  }
+
+  Future<void> sendFriendRequest(String code) async =>
+      _keepFriends(await _request('send_friend_request', {'code': code}));
+
+  @override
+  Future<void> addFriend(String playerId) async => _keepFriends(
+    await _request('send_friend_request', {'playerId': playerId}),
+  );
+
+  Future<void> answerFriendRequest(String playerId, bool accept) async =>
+      _keepFriends(
+        await _request('answer_friend_request', {
+          'playerId': playerId,
+          'accept': accept,
+        }),
+      );
+
+  /// Ends a friendship, or takes back a request.
+  Future<void> removeFriend(String playerId) async =>
+      _keepFriends(await _request('remove_friend', {'playerId': playerId}));
+
+  Future<void> createTournament(
+    int targetScore, {
+    AceRule aces = AceRule.noSpade,
+    int turnTimerSeconds = 12,
+  }) => _enter('create_tournament', {
+    'targetScore': targetScore,
+    ...aces.toJson(),
+    'turnTimerSeconds': turnTimerSeconds,
+  });
+
+  Future<void> joinTournament(String code) =>
+      _enter('join_tournament', {'code': code.trim().toUpperCase()});
+
+  Future<TournamentPreview> previewTournament(String code) async {
+    await connect();
+    final response = await _request('preview_tournament', {
+      'code': code.trim().toUpperCase(),
+    });
+    return TournamentPreview.fromJson(Json.from(response['tournament'] as Map));
+  }
+
+  Future<void> chooseTournamentPartner(String playerId) => _request(
+    'choose_tournament_partner',
+    {'code': _tournamentCode, 'partnerId': playerId},
+  );
+
+  Future<void> startTournament() =>
+      _request('start_tournament', {'code': _tournamentCode});
+
+  /// Before the start the place is given up; afterwards the AI takes over.
+  Future<void> leaveTournament() async {
+    final code = _tournamentCode;
+    if (code == null) return;
+    forgetTournament();
+    try {
+      await _request('leave_tournament', {'code': code});
+    } on GameServerException {
+      // The server notices the empty place by itself.
+    }
+  }
+
+  /// Sits down at the table the tournament has ready, unless this phone is there.
+  Future<void> goToMyTable() async {
+    final table = _tournament.value?.myRoomCode;
+    if (table == null || table == _roomCode || table == _takingSeatAt) return;
+    _takingSeatAt = table;
+    try {
+      await joinRoom(table);
+    } finally {
+      _takingSeatAt = null;
+    }
+  }
+
+  /// Any request that ends with this player in a tournament.
+  Future<void> _enter(String event, Json payload) async {
+    await connect();
+    final state = (await _request(event, payload))['tournament'];
+    if (state is! Map) {
+      throw const GameServerException(
+        'The server returned an invalid tournament.',
+      );
+    }
+    _tournamentCode = state['code'] as String?;
+    _showTournament(state);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_tournamentKey, _tournamentCode ?? '');
+  }
+
+  void _showTournament(Map<dynamic, dynamic> state) {
+    final tournament = Tournament.fromJson(Json.from(state));
+    GameClock.sync(tournament.serverTime);
+    _tournament.value = tournament;
+    unawaited(
+      goToMyTable().catchError((_) {
+        // The next update tries again, and the screen has a button for it.
+      }, test: (error) => error is GameServerException),
+    );
+  }
+
+  void forgetTournament() {
+    _tournamentCode = null;
+    _tournament.value = null;
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (preferences) => preferences.remove(_tournamentKey),
+      ),
+    );
   }
 
   Future<Leaderboard> loadLeaderboard({required bool thisWeek}) async {
@@ -327,6 +497,11 @@ class GameServerService implements GameSession {
     // A match closes on this phone at once, even without a connection.
     final code = _roomCode;
     if (code == null) return;
+    // Walking out of a match that counts is walking out of its tournament.
+    if (_room.value?.tournament != null &&
+        _room.value?.phase != RoomPhase.matchOver) {
+      forgetTournament();
+    }
     forgetTable();
     try {
       await _request('leave_room', {'roomCode': code});
@@ -435,5 +610,7 @@ class GameServerService implements GameSession {
     _isConnected.dispose();
     _progress.dispose();
     _profile.dispose();
+    _friends.dispose();
+    _tournament.dispose();
   }
 }

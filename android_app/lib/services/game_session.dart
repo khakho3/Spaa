@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../game/progress.dart';
 import '../game/room.dart';
+import '../game/social.dart';
 
 /// A seat at a table, whether the server runs the table or this phone does.
 abstract interface class GameSession {
@@ -14,6 +15,9 @@ abstract interface class GameSession {
   /// What the match just finished was worth. Null until it is known, and for good
   /// when nobody keeps records.
   ValueListenable<MatchProgress?> get progress;
+
+  /// Null for guests, and until it is known.
+  ValueListenable<Friends?> get friends;
 
   /// Tells the player why their table is gone, when it was not their own doing.
   Stream<String> get closures;
@@ -31,4 +35,7 @@ abstract interface class GameSession {
   Future<void> reassembleDeck();
   Future<void> startNextRound();
   Future<void> rematch();
+
+  /// Asks someone at the same table to be friends.
+  Future<void> addFriend(String playerId);
 }

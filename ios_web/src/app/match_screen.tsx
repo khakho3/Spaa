@@ -22,7 +22,8 @@ import {
   type Direction,
   type TableView,
 } from '@/game/table';
-import type { Card, MatchProgress, Play, Room, Trick } from '@/game/types';
+import type { Card, Friends, MatchProgress, Play, Room, Trick } from '@/game/types';
+import type { FriendAction } from './friends_pieces';
 import { isPreparing, Preparation } from './match_preparation';
 import { Summary } from './match_summary';
 import { SoundButton } from './sound_button';
@@ -38,13 +39,15 @@ const AWAY_TURN_SECONDS = 20;
 /** Where a card was on screen when its player tapped it. */
 type Launch = { cardId: string; box: DOMRect };
 
-export function MatchScreen({ room, connected, busy, notice, progress, act, onLeave }: {
+export function MatchScreen({ room, connected, busy, notice, progress, friends, act, onFriend, onLeave }: {
   room: Room;
   connected: boolean;
   busy: boolean;
   notice: string;
   progress: MatchProgress | null;
+  friends: Friends | null;
   act: Act;
+  onFriend: FriendAction;
   onLeave: () => void;
 }) {
   const [review, setReview] = useState<Trick[] | null>(null);
@@ -52,7 +55,7 @@ export function MatchScreen({ room, connected, busy, notice, progress, act, onLe
   useWakeLock();
   return <main className="match-page">
     <header className="match-bar">
-      <b>♠&#xFE0E; SPA</b><small>ROOM {room.roomCode} · FIRST TO {room.targetScore}</small>
+      <b>♠&#xFE0E; SPA</b><small>{room.tournament ? room.tournament.roundName.toUpperCase() : `ROOM ${room.roomCode}`} · FIRST TO {room.targetScore}</small>
       <SoundButton />
       <button className="text-button" onClick={onLeave}>Leave</button>
     </header>
@@ -61,7 +64,7 @@ export function MatchScreen({ room, connected, busy, notice, progress, act, onLe
     {isPreparing(room.phase)
       ? <Preparation room={room} busy={busy} act={act} />
       : ended
-        ? <Summary room={room} progress={progress} busy={busy} act={act} onLeave={onLeave} onReview={setReview} />
+        ? <Summary room={room} progress={progress} friends={friends} busy={busy} act={act} onFriend={onFriend} onLeave={onLeave} onReview={setReview} />
         : <PlayArea room={room} busy={busy} act={act} onReview={setReview} />}
     {notice && <p className="notice toast" role="alert">{notice}</p>}
     {review && <PlayedCardsDialog tricks={review} onClose={() => setReview(null)} />}
